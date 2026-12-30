@@ -4,16 +4,22 @@ import { F, eq, fromDecimalString } from './frac.js';
 
 const MAX_LENGTH = 40; // same cap as the Firestore rule for submissions
 
+// One trailing unit word: "cm", "sq.", "²", "cm^2" or "in2" (length units only, so "r4" stays), "/h".
+const UNIT = /\/?\s*(?:(?<![a-z])(?:mm|cm|km|m|in|ft|yd|mi|units?)\^?[23]|(?<![a-z²³])([a-z²³]+))\.?$/;
+
 function normalize(text) {
   const s = text.toLowerCase().trim()
+    .replace(/[\u2212\u2013]/g, '-') // minus sign, en dash
     .replace(/\$/g, '')
-    .replace(/(\d),(?=\d)/g, '$1')
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1') // thousands separators only
+    .replace(/\.+$/, '') // sentence period (iPad double space)
+    .replace(/(\d)\s*(?:remainder|r\.)\s*(?=\d)/, '$1 r ')
     .replace(/%$/, '')
     .trim();
-  // Drop unit words ("cm²", "miles per hour"), only when a number is left. A lone "r" is not a unit.
+  // Drop units, only when a number is left. A lone "r" is not a unit.
   let rest = s;
-  let word;
-  while ((word = /[a-z²³]+$/.exec(rest)) && word[0] !== 'r') rest = rest.slice(0, word.index).trimEnd();
+  let unit;
+  while ((unit = UNIT.exec(rest)) && unit[1] !== 'r') rest = rest.slice(0, unit.index).trimEnd();
   return /\d\.?$/.test(rest) ? rest : s;
 }
 

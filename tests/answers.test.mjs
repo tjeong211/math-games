@@ -63,6 +63,29 @@ test('num: decimals and negatives', () => {
   check(num(F(-3, 2), '-1 1/2'), ['-1 1/2', '-3/2'], ['-1/2', '1 1/2']);
 });
 
+test('ordinary unit spellings are ignored', () => {
+  check(num(F(12), '12'), ['12 cm2', '12 cm^2', '12 in.', '12 ft.', '12 cm.', '12 cm..', '12.', '12 units^2', '12m3']);
+  check(num(F(8), '8 in²'), ['8 in2', '8 sq. cm', '8 sq. in.']);
+  check(num(F(60), '60 km/h'), ['60 km/h', '60 km / h', '60 miles/hour', '60 km/h.']);
+  check(num(F(3), '$3/lb'), ['$3/lb', '$3 / lb.', '3.', '$3.']);
+  check(num(F(25), '25%'), ['25%.']);
+  check(num(F(1, 2), '1/2'), ['.5', '.5.', '1/2 cm', '1/2 in2']);
+  check(num(F(3, 7), '3/7'), ['3/7'], ['3/7/h2', '3 7']);
+  check({ show: '3:7', kind: 'ratio', v: [3, 7] }, ['3:7.']);
+  check(num(F(12), '12'), [], ['12 r4', '12 r4.', '12 r.', '12 remainder 4', '12 x2', '12 m4']);
+});
+
+test('unicode minus and en dash', () => {
+  check(num(F(-3), '-3'), ['\u22123', '\u20133'], ['3']);
+});
+
+test('commas only as thousands separators', () => {
+  check(num(F(2400), '2400'), ['2,400']);
+  check(num(F(1234567), '1234567'), ['1,234,567']);
+  check(num(F(15), '15'), [], ['1,5']);
+  check(num(F(123), '123'), [], ['1,2,3']);
+});
+
 test('num: remainder, ratio and junk are wrong', () => {
   check(num(F(12), '12'), [], ['12 r4', '12r4', '12 r', '12:1', 'cm 12', '1/0', '12 1', 'twelve']);
 });
@@ -72,7 +95,7 @@ test('ratio', () => {
 });
 
 test('rem', () => {
-  check({ show: '12 R4', kind: 'rem', v: [12, 4] }, ['12 R4', '12r4', '12 R 4'], ['12', '12 R3', '12.4', '12 r']);
+  check({ show: '12 R4', kind: 'rem', v: [12, 4] }, ['12 R4', '12r4', '12 R 4', '12 remainder 4', '12 R. 4', '12r.4', '12 R4.'], ['12', '12 R3', '12.4', '12 r']);
 });
 
 test('over 40 characters is wrong', () => {
@@ -96,20 +119,25 @@ test('parseInput and answersEqual', () => {
 
 test('never throws', () => {
   const answers = [num(F(3, 2), '3/2'), { show: '3:7', kind: 'ratio', v: [3, 7] }, { show: '1 R1', kind: 'rem', v: [1, 1] }];
-  const chars = '0123456789 ./:-,$%rtoabcm²³\n\u0000é😀';
+  const chars = '0123456789 ./:-,$%rtoabcm²³\n\u0000é😀^\u2212\u2013';
   const pool = [...chars];
   let seed = 1;
   const rand = n => (seed = (seed * 48271) % 2147483647) % n;
   for (let i = 0; i < 2000; i++) {
     const s = Array.from({ length: rand(45) }, () => pool[rand(pool.length)]).join('');
+    assert.doesNotThrow(() => parseInput(s), s);
     for (const a of answers) assert.equal(typeof isCorrect(s, a), 'boolean', s);
   }
-  for (const s of [undefined, null, 5, {}]) assert.equal(isCorrect(s, answers[0]), false);
+  for (const s of [undefined, null, 5, {}]) {
+    assert.equal(parseInput(s), null);
+    assert.equal(isCorrect(s, answers[0]), false);
+  }
   assert.equal(isCorrect('1', null), false);
 });
 
 test('long unit-like junk returns quickly', () => {
   const t = Date.now();
   for (let i = 0; i < 100; i++) isCorrect('1 ' + 'a'.repeat(36) + '!', num(F(1), '1'));
+  for (let i = 0; i < 100; i++) parseInput('1' + ' /'.repeat(19) + '!');
   assert.ok(Date.now() - t < 1000);
 });
