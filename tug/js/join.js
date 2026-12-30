@@ -13,7 +13,9 @@ let db, uid;
 let game, players; // undefined until the first snapshot; game null = no such game
 let seenGame = false;
 let pending = null; // {qn, prevAt, timer}: an answer sent, waiting for the teacher screen
-let lockUntil = 0, correctUntil = 0, shownQn = null, joining = false;
+let lockUntil = 0, correctUntil = 0, joining = false;
+let shown = null; // the question on screen: {key: 'seed:team:qn', team, qn}
+let lockedKey = ''; // the wrong result (last[team].at) that set the lock
 
 const atKey = (last) => (last ? String(last.at) : '');
 const teamOf = (g, id) => TEAMS.find((t) => g.order?.[t]?.includes(id)) || null;
@@ -40,7 +42,7 @@ async function boot() {
   }
   uid = await signInStudent();
   document.body.dataset.uid = uid;
-  const lost = (e) => { console.warn(e); note('No connection. Check the Wi-Fi.') };
+  const lost = (e) => { console.warn(e); note('No connection. Check the Wi-Fi. Reload the page.') };
   onSnapshot(doc(db, 'games', code), (snap) => {
     game = snap.exists() ? snap.data() : null;
     if (game) seenGame = true;
@@ -65,10 +67,12 @@ function render() {
   $('me').className = `me t${team}`;
   setRope();
 
-  if (game.status === 'over') return me ? renderEnd(team) : note('This game is over.');
+  if (game.status === 'over') {
+    reset(); // "Play again" starts at question 0 again, with a new seed
+    return me ? renderEnd(team) : note('This game is over.');
+  }
   if (!me) {
-    pending = null;
-    shownQn = null;
+    reset();
     if (game.status === 'paused') return note('Paused. Wait for your teacher.');
     return renderJoin();
   }
@@ -83,9 +87,17 @@ function render() {
   }
   const turnUid = game.turn?.[team];
   if (turnUid === uid && game.cur?.[team]) return renderTurn(team);
-  shownQn = null;
+  shown = null;
   $('watchMsg').textContent = turnUid ? `${nickOf(turnUid)}'s turn. Help your teammate!` : 'Wait for your teacher.';
   show('watch');
+}
+
+// Forget the question on screen and any answer in flight.
+function reset() {
+  if (pending) clearTimeout(pending.timer);
+  pending = null;
+  shown = null;
+  lockUntil = correctUntil = 0;
 }
 
 function renderJoin() {
@@ -97,9 +109,9 @@ function renderJoin() {
 }
 
 function renderTurn(team) {
-  const cur = game.cur[team];
-  if (shownQn !== `${team}:${cur.qn}`) {
-    shownQn = `${team}:${cur.qn}`;
+  const cur = game.cur[team], key = `${game.seed}:${team}:${cur.qn}`;
+  if (shown?.key !== key) {
+    shown = { key, team, qn: cur.qn, seed: game.seed };
     $('qcat').textContent = game.cats?.[cur.cat] ?? '';
     $('qtext').textContent = cur.text;
     let fig = '';
@@ -110,10 +122,24 @@ function renderTurn(team) {
     $('fb').textContent = '';
     $('fb').className = 'fb';
   }
+  if (!pending) lockFromLast(team);
   const wasHidden = document.body.dataset.screen !== 'turn';
   show('turn');
   setSubmit();
   if (wasHidden) $('ans').focus({ preventScroll: true });
+}
+
+// After a reload, a wrong answer from just now still locks Submit (the teacher screen would ignore it).
+function lockFromLast(team) {
+  const last = game.last?.[team], cur = game.cur[team];
+  if (!last || last.ok || last.qn !== cur.qn || atKey(last) === lockedKey) return;
+  lockedKey = atKey(last);
+  const left = Math.min(LOCK_MS, LOCK_MS - (Date.now() - last.at)); // the clocks can differ a little
+  if (!(left > 0)) return;
+  lockUntil = Math.max(lockUntil, Date.now() + left);
+  $('fb').textContent = 'Try again';
+  $('fb').className = 'fb no';
+  setTimeout(setSubmit, left + 20);
 }
 
 function renderEnd(team) {
@@ -160,7 +186,8 @@ $('fJoin').addEventListener('submit', async (e) => {
 
 // ---------- answer ----------
 function setSubmit() {
-  $('bSubmit').disabled = !!pending || Date.now() < lockUntil;
+  const now = Date.now();
+  $('bSubmit').disabled = !!pending || now < lockUntil || now < correctUntil;
 }
 
 // Keypad keys: keep the iPad keyboard open and type at the cursor.
@@ -171,7 +198,7 @@ for (const b of document.querySelectorAll('.keys button')) {
     const at = document.activeElement === a ? a.selectionStart : a.value.length;
     const end = document.activeElement === a ? a.selectionEnd : at;
     a.setRangeText(b.dataset.k, at, end, 'end');
-    a.value = a.value.slice(0, 40);
+    if (a.value.length > 40) a.value = a.value.slice(0, 40);
     a.focus();
   });
 }
@@ -180,13 +207,21 @@ $('fAns').addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = $('ans').value.trim().slice(0, 40);
   const team = players?.[uid]?.team;
-  if (!text || pending || Date.now() < lockUntil || !game || game.status !== 'playing') return;
+  const now = Date.now();
+  if (!text || pending || now < lockUntil || now < correctUntil || !game || game.status !== 'playing') return;
   if (!team || game.turn?.[team] !== uid || !game.cur?.[team]) return;
-  const qn = game.cur[team].qn;
+  // Answer the question on screen, and only if it is still the team's current one.
+  const qn = shown?.qn;
+  if (!shown || shown.team !== team || shown.seed !== game.seed || qn !== game.cur[team].qn) return;
   pending = { qn, team, prevAt: atKey(game.last?.[team]) };
   // If the teacher screen never answers (it ignored the answer), let them try again.
-  pending.timer = setTimeout(() => { pending = null; setSubmit() }, PENDING_MS);
-  $('fb').textContent = '';
+  pending.timer = setTimeout(() => {
+    pending = null;
+    $('fb').textContent = 'Try again.';
+    $('fb').className = 'fb no';
+    setSubmit();
+  }, PENDING_MS);
+  $('fb').textContent = 'Checking…';
   $('fb').className = 'fb';
   setSubmit();
   try {
@@ -206,7 +241,10 @@ function checkResult() {
   const last = game.last?.[pending.team];
   if (!last || last.qn !== pending.qn || atKey(last) === pending.prevAt) {
     // The question or the turn moved on without our answer (skipped): forget it.
-    if (game.cur?.[pending.team]?.qn !== pending.qn || game.turn?.[pending.team] !== uid) done();
+    if (game.cur?.[pending.team]?.qn !== pending.qn || game.turn?.[pending.team] !== uid) {
+      done();
+      $('fb').textContent = '';
+    }
     return;
   }
   done();
@@ -215,7 +253,9 @@ function checkResult() {
     $('fb').textContent = 'Correct!';
     $('fb').className = 'fb ok';
     setTimeout(render, CORRECT_MS + 20);
+    setTimeout(setSubmit, CORRECT_MS + 20);
   } else {
+    lockedKey = atKey(last);
     lockUntil = Date.now() + LOCK_MS;
     $('fb').textContent = 'Try again';
     $('fb').className = 'fb no';
@@ -230,7 +270,8 @@ function checkResult() {
   function done() { clearTimeout(pending.timer); pending = null }
 }
 
-// ---------- team B colour from the month's palette (same as on the teacher screen) ----------
+// ---------- team B colour from the month's palette ----------
+// Keep in sync with the teacher screen's team colours (a copy: this page may import only fb.js).
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const toHex = (a) => '#' + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 const mix = (a, b, t) => toHex(hex(a).map((v, i) => v * (1 - t) + hex(b)[i] * t));
@@ -260,4 +301,4 @@ function teamColours() {
   r.setProperty('--tb-ink', `light-dark(${readable(base, '#000000', '#fdf9f2')}, ${readable(base, '#ffffff', '#28201e')})`);
 }
 
-boot().catch((e) => { console.warn(e); note('No connection. Check the Wi-Fi.') });
+boot().catch((e) => { console.warn(e); note('No connection. Check the Wi-Fi. Reload the page.') });

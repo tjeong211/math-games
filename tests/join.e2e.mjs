@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, getDoc } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, collection } from 'firebase/firestore';
 import { makeDeck, makeQuestion, qSeed } from '../tug/js/gen/index.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -172,6 +172,16 @@ try {
   assert.equal((await G()).last.A.ok, false);
   await shot(s1, 'tryagain');
   await until('unlocked', () => s1.locator('#bSubmit').isEnabled(), 4000);
+  // A reload during the lock keeps the lock (when the page is back in time to see it).
+  const prevAt = (await G()).last.A.at;
+  await s1.fill('#ans', 'nonsense2');
+  await s1.press('#ans', 'Enter');
+  const wrongAt = await until('second wrong', async () => { const l = (await G()).last.A; return l.at !== prevAt && l.at });
+  await s1.reload();
+  await onScreen(s1, 'turn');
+  if (Date.now() - wrongAt < 1600) assert.equal(await s1.locator('#bSubmit').isDisabled(), true, 'still locked after reload');
+  else console.log('note: reload took too long to check the lock');
+  await until('unlocked after reload', () => s1.locator('#bSubmit').isEnabled(), 4000);
   step('keypad inserts / : $ R and space; wrong answer: "Try again", Submit locked, then unlocked');
 
   // 6. Right answer: "Correct!", then the turn passes to the teammate.
@@ -190,6 +200,8 @@ try {
   let g = await G();
   for (let i = 0; !g.cur.B.pic && i < 4; i++) {
     const qn = g.cur.B.qn;
+    // Wait for the question on screen (after the "Correct!" hold), as a student would.
+    await until('B question shown', async () => (await s2.locator('#qtext').innerText()).trim() === g.cur.B.text);
     await s2.fill('#ans', answer('B', qn));
     await s2.click('#bSubmit');
     await until('B next question', async () => (g = await G()).cur.B.qn === qn + 1);
@@ -218,12 +230,28 @@ try {
   step('removed by the teacher: join form again; turn passes on');
 
   // 10. Team B pulls ahead (so there is a winner), then End game.
-  for (g = await G(); g.rope >= 0;) {
+  // The first answer also checks the "Correct!" hold: B has one player, so the next question is
+  // theirs too, but Enter during the hold must send nothing.
+  g = await G();
+  for (let first = true; first || g.rope >= 0; first = false) {
     const qn = g.cur.B.qn;
     await until('B question shown', async () => (await s2.locator('#qtext').innerText()).trim() === g.cur.B.text);
     await s2.fill('#ans', answer('B', qn));
     await s2.click('#bSubmit');
     await until('B next question', async () => (g = await G()).cur.B.qn === qn + 1);
+    if (!first) continue;
+    await until('correct shown', async () => /Correct!/.test(await s2.locator('#fb').innerText()), 3000);
+    await s2.fill('#ans', 'nonsense');
+    await s2.press('#ans', 'Enter');
+    assert.equal(await s2.locator('#bSubmit').isDisabled(), true, 'Submit locked during "Correct!"');
+    await s2.waitForTimeout(1500);
+    const gh = await G();
+    assert.ok(!gh.last.B || gh.last.B.ok, 'nothing sent during the hold');
+    const subsB = (await getDocs(collection(db, 'games', code, 'subs'))).docs.map((d) => d.data()).filter((d) => d.uid === u2 && d.qn === qn + 1);
+    assert.equal(subsB.length, 0, 'no sub for the next question during the hold');
+    await until('next question after the hold', async () => (await s2.locator('#qtext').innerText()).trim() === gh.cur.B.text);
+    assert.equal(await s2.inputValue('#ans'), '');
+    step('"Correct!" hold: Submit locked, Enter sends nothing, then the next question');
   }
   await host.click('#bEnd');
   await host.click('#bEnd');
@@ -239,6 +267,33 @@ try {
   step(`end screen (winner ${w}), rope shown`);
   await shot(s1, 'end');
   await shot(s2, 'end2');
+
+  // 10b. Play again while a student is at question 0: the new question, an empty box, no feedback.
+  await host.click('#bAgain');
+  const ga = await until('playing again', async () => { const d = await G(); return d.status === 'playing' && d });
+  await onScreen(s1, 'turn');
+  await until('A question 0 shown', async () => (await s1.locator('#qtext').innerText()).trim() === ga.cur.A.text);
+  await s1.fill('#ans', 'nonsense');
+  await s1.press('#ans', 'Enter');
+  await until('try again (2nd game)', async () => /Try again/.test(await s1.locator('#fb').innerText()));
+  await s1.fill('#ans', 'half typed');
+  await host.click('#bEnd');
+  await host.click('#bEnd');
+  await onScreen(s1, 'end');
+  await host.click('#bAgain');
+  const gb = await until('playing a third time', async () => { const d = await G(); return d.status === 'playing' && d.seed !== ga.seed && d });
+  assert.equal(gb.cur.A.qn, 0);
+  await onScreen(s1, 'turn');
+  assert.equal((await s1.locator('#qtext').innerText()).trim(), gb.cur.A.text, 'new question after Play again');
+  assert.equal(await s1.inputValue('#ans'), '', 'answer box cleared');
+  assert.equal((await s1.locator('#fb').innerText()).trim(), '', 'feedback cleared');
+  assert.equal(await s1.locator('#bSubmit').isEnabled(), true);
+  // And it counts against the new question.
+  const deckB = makeDeck(gb.unit, gb.level, gb.seed);
+  await s1.fill('#ans', makeQuestion(gb.unit, gb.level, deckB[0], qSeed(gb.seed, 'A', 0)).answer.show);
+  await s1.click('#bSubmit');
+  await until('right in new game', async () => (await G()).score.A === 1);
+  step('Play again: new question shown, box and feedback cleared, answer counts');
 
   // 11. No answers on the student page: page source and network requests.
   const studentReqs = requests.filter((u) => u.startsWith(`http://127.0.0.1:${PORT}/`));
