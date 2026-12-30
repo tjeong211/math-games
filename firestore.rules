@@ -1,0 +1,56 @@
+rules_version = '2';
+// Tug of War. "Teacher" = signed in with Google (they host games). "Student" = anonymous.
+// Tests: npm run test:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isTeacher() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function gameData(code) { return get(/databases/$(database)/documents/games/$(code)).data; }
+    function isHost(code) { return isTeacher() && gameData(code).host == request.auth.uid; }
+
+    match /games/{code} {
+      allow get: if signedIn();
+      // No browsing: a teacher can only list their own games.
+      allow list: if isTeacher() && resource.data.host == request.auth.uid;
+      allow create: if isTeacher() && code.matches('^[A-HJ-NP-Z]{4}$') && request.resource.data.host == request.auth.uid;
+      // Only the host writes the game. pic() draws some of cur.pic without escaping, so keep this strict.
+      allow update: if isTeacher() && resource.data.host == request.auth.uid && request.resource.data.host == resource.data.host;
+      allow delete: if isTeacher() && resource.data.host == request.auth.uid;
+
+      match /players/{uid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.auth.uid == uid
+          && gameData(code).status in ['lobby', 'playing']
+          && request.resource.data.keys().hasAll(['nick', 'team', 'at'])
+          && request.resource.data.keys().hasOnly(['nick', 'team', 'at'])
+          && request.resource.data.nick is string
+          && request.resource.data.nick.size() >= 1 && request.resource.data.nick.size() <= 12
+          && request.resource.data.team in ['A', 'B'];
+        allow update, delete: if isHost(code);
+      }
+
+      match /subs/{id} {
+        allow read, delete: if isHost(code);
+        allow create: if signedIn()
+          && request.resource.data.keys().hasAll(['uid', 'team', 'qn', 'text', 'at'])
+          && request.resource.data.keys().hasOnly(['uid', 'team', 'qn', 'text', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 40
+          && gameData(code).status == 'playing'
+          && gameData(code).turn[request.resource.data.team] == request.auth.uid
+          && get(/databases/$(database)/documents/games/$(code)/players/$(request.auth.uid)).data.team == request.resource.data.team;
+        // The host marks a submission as processed. Nothing else about it can change.
+        allow update: if isHost(code)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])
+          && request.resource.data.seen == true;
+      }
+    }
+
+    // Connection test page (tug/test.html).
+    match /pings/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['at']);
+    }
+  }
+}

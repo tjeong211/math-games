@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tug of War: connection test</title>
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/fonts.css">
+<style>
+/* theme.js sets the monthly colours; these are the fallbacks. */
+:root{color-scheme:light dark;--bg:light-dark(#FBF5EA,#1d1817);--card:light-dark(#fdf9f2,#28201e);--line:light-dark(#efb8a6,#4a2f2e);--ink:light-dark(#2e2822,#f3ede4);--mute:light-dark(#5f574e,#c4b9ac);--blue-ink:light-dark(#a3212a,#f3a8a3)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:18px/1.5 Lexend,system-ui,sans-serif;padding:32px 16px}
+main{max-width:520px;margin:0 auto}
+h1,#banner{font-family:Fredoka,Lexend,system-ui,sans-serif;font-weight:600;line-height:1.2;text-align:center}
+h1{color:var(--blue-ink);font-size:32px;margin:0 0 20px}
+#banner{font-size:34px;background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:22px 16px;margin:0 0 20px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:12px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:10px}
+li span{flex:1}li small{color:var(--mute);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>Connection test</h1>
+<p id="banner" role="status">Checking…</p>
+<ul>
+<li id="load"><b>⏳</b><span>Firebase loaded</span><small></small></li>
+<li id="sign"><b>⏳</b><span>Signed in</span><small></small></li>
+<li id="save"><b>⏳</b><span>Saved</span><small></small></li>
+<li id="live"><b>⏳</b><span>Live update received</span><small></small></li>
+</ul>
+</main>
+<script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>
+<script src="../js/theme.js"></script>
+<script type="module">
+const banner = document.getElementById('banner');
+const row = id => document.getElementById(id);
+
+// Runs one check, shows ✅ or ❌ and the time. A blocked network can hang forever, hence the time limit.
+async function check(id, work, t0 = performance.now()) {
+  let timer;
+  const show = icon => { row(id).querySelector('b').textContent = icon; row(id).querySelector('small').textContent = Math.round(performance.now() - t0) + ' ms' };
+  try {
+    const out = await Promise.race([work(), new Promise((_, no) => timer = setTimeout(() => no(new Error('TIMEOUT')), 10000))]);
+    show('✅');
+    return out;
+  } catch (e) {
+    if (e.message !== 'NO_CONFIG') { show('❌'); e.step = row(id).querySelector('span').textContent }
+    console.warn(e);
+    throw e;
+  } finally { clearTimeout(timer) }
+}
+
+try {
+  const fb = await check('load', async () => {
+    const m = await import('./js/fb.js');
+    return { ...m, ...m.initFirebase() };
+  });
+  const uid = await check('sign', fb.signInStudent);
+  const ref = fb.doc(fb.db, 'pings', uid), at = Date.now();
+  // Listen first and wait until the server has answered, then save: the change has to arrive by itself.
+  // Only a value that came from the server counts.
+  let off, ready;
+  const listening = new Promise(ok => ready = ok);
+  const live = new Promise((ok, no) => off = fb.onSnapshot(ref, { includeMetadataChanges: true }, s => {
+    if (s.metadata.fromCache) return;
+    ready();
+    if (s.data()?.at === at && !s.metadata.hasPendingWrites) ok();
+  }, e => { ready(); no(e) }));
+  live.catch(() => {});
+  let sent;
+  await check('save', async () => { await listening; sent = performance.now(); await fb.setDoc(ref, { at }) });
+  await check('live', () => live, sent); // time from saving to seeing it
+  off();
+  banner.textContent = 'All good!';
+} catch (e) {
+  banner.textContent = e.message === 'NO_CONFIG' ? 'Not set up yet' : 'Not working: ' + (e.step || 'this page');
+}
+</script>
+</body>
+</html>
