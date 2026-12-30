@@ -31,7 +31,7 @@ export function money(f) {
 }
 
 const num = (x) => (typeof x === 'number' ? x : x.n / x.d);
-const round = (x) => Math.round(num(x) * 1000) / 1000;
+const round = (x) => Math.round(num(x) * 1000) / 1000 + 0; // + 0 turns -0 into 0
 const points = (pts) => pts.map(([x, y]) => [round(x), round(y)]);
 const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 

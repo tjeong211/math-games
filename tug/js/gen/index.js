@@ -1,9 +1,10 @@
 // Teacher screen only: question types, deck order and question making.
 import { rng, int } from './util.js';
+import { TYPES as u1 } from './u1.js';
 import { TYPES as u5 } from './u5.js';
 
-const UNITS = { 5: u5 };
-export const UNITS_READY = { 5: true };
+const UNITS = { 1: u1, 5: u5 };
+export const UNITS_READY = { 1: true, 5: true };
 const DECK_LENGTH = 300; // far more than one team can answer in a game
 
 export function typesFor(unit, level) {

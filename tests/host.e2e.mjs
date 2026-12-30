@@ -2,7 +2,7 @@
 // Fake students and a few test-only changes go through the Firebase SDK in Node.
 import assert from 'node:assert/strict';
 import { doc, getDoc, getDocs, collection, setDoc, addDoc, updateDoc, serverTimestamp, onSnapshot, Timestamp } from 'firebase/firestore';
-import { makeDeck, makeQuestion, qSeed } from '../tug/js/gen/index.js';
+import { makeDeck, makeQuestion, qSeed, UNITS_READY } from '../tug/js/gen/index.js';
 import { chromium, OUT, until, step, serve, user } from './e2e-helpers.mjs';
 
 const PORT = 8769;
@@ -32,7 +32,10 @@ try {
   await page.click('#bSignIn');
   await page.waitForSelector('#setup:not([hidden])');
   assert.equal(await page.locator('.unit[data-u="5"]').isEnabled(), true);
-  assert.match(await page.locator('.unit[data-u="1"]').innerText(), /Coming soon/);
+  for (const n of [1, 2, 3, 4, 5]) {
+    if (UNITS_READY[n]) assert.equal(await page.locator(`.unit[data-u="${n}"]`).isEnabled(), true);
+    else assert.match(await page.locator(`.unit[data-u="${n}"]`).innerText(), /Coming soon/);
+  }
   await page.click('.lvl[data-l="b"]');
   await page.click('#bCreate');
   await page.waitForSelector('#lobby:not([hidden]) #qr svg');
