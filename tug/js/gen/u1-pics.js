@@ -37,13 +37,15 @@ const DEPTH = 0.45;
 const ring = (n, R, off) => Array.from({ length: n }, (_, i) => [R * Math.cos(off + (TURN * i) / n), R * Math.sin(off + (TURN * i) / n)]);
 // How much face i (of a prism: slope 0) turns toward the viewer.
 const facing = (n, off, i, slope) => slope - Math.sin(off + (TURN * (i + 0.5)) / n);
-// The turn that keeps every side face furthest from edge-on, so all of them can be told apart.
+// The turn that keeps every side face away from edge-on and no back edge hidden right behind a front edge.
 function bestTurn(n, slope) {
   let best = 0;
   let score = -1;
-  for (let deg = 0; deg < 360 / n; deg++) {
+  for (let deg = 0; deg < 360 / n; deg += 0.5) {
     const off = -Math.PI / 2 + (deg * Math.PI) / 180;
-    const worst = Math.min(...Array.from({ length: n }, (_, i) => Math.abs(facing(n, off, i, slope))));
+    const xs = Array.from({ length: n }, (_, i) => Math.cos(off + (TURN * i) / n)).sort((a, b) => a - b);
+    const apart = Math.min(...xs.slice(1).map((x, i) => x - xs[i])); // between upright edges, left to right
+    const worst = Math.min(apart, ...Array.from({ length: n }, (_, i) => Math.abs(facing(n, off, i, slope))));
     if (worst > score) [best, score] = [off, worst];
   }
   return best;

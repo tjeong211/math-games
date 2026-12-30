@@ -43,12 +43,15 @@ test('the answer never appears as a number in the question text', () => {
   }
 });
 
+// Counting a drawn base of 3-6 sides (Beginner) or 3-8 (above) leaves only 8 or 12 solids, so these repeat more.
+const FEW = ['b-solid-faces', 'b-solid-edges', 'b-net-faces', 'r-vertices', 'h-total-parts'];
+
 test('every type gives many different questions', () => {
   for (const level of LEVELS) {
     for (const type of typesFor(1, level)) {
       // Picture questions often share their words, so the picture counts too.
       const texts = new Set(Array.from({ length: 200 }, (_, seed) => { const q = type.make(rng(seed)); return q.text + JSON.stringify(q.pic); }));
-      assert.ok(texts.size >= 15, `${type.id} (${level}) only makes ${texts.size} different questions`);
+      assert.ok(texts.size >= (FEW.includes(type.id) ? 8 : 15), `${type.id} (${level}) only makes ${texts.size} different questions`);
     }
   }
 });
@@ -62,7 +65,7 @@ test('no single answer is more than 20% of a type', () => {
         count.set(key, (count.get(key) || 0) + 1);
       }
       const [show, n] = [...count].sort((x, y) => y[1] - x[1])[0];
-      assert.ok(n <= RUNS * 0.2, `${type.id} (${level}): "${show}" is ${Math.round((100 * n) / RUNS)}% of answers`);
+      assert.ok(n <= RUNS * (FEW.includes(type.id) ? 0.3 : 0.2), `${type.id} (${level}): "${show}" is ${Math.round((100 * n) / RUNS)}% of answers`);
     }
   }
 });
@@ -163,4 +166,44 @@ test('write 3 samples per type to tests/out/u1-samples.txt', () => {
   }
   mkdirSync(new URL('./out/', import.meta.url), { recursive: true });
   writeFileSync(new URL('./out/u1-samples.txt', import.meta.url), lines.join('\n') + '\n');
+});
+
+test('no corner of a drawn solid sits straight above or below another one in the base', () => {
+  for (const kind of ['prism', 'pyramid']) {
+    for (let n = 3; n <= 8; n++) {
+      const pic = solid(kind, n);
+      const all = [...pic.s.flatMap((x) => x[0]), ...pic.d.flat()];
+      const base = [...new Map(all.filter((q) => q[1] < 1).map((q) => [String(q), q])).values()];
+      assert.equal(base.length, n, `${kind} ${n}`);
+      const xs = base.map((q) => q[0]).sort((x, y) => x - y);
+      xs.slice(1).forEach((x, i) => assert.ok(x - xs[i] > 0.1, `${kind} ${n}: a back edge hides behind a front edge`));
+    }
+  }
+});
+
+test('solids counted from the picture have few enough sides to count', () => {
+  const drawn = new Map();
+  for (let n = 3; n <= 20; n++) {
+    for (const [kind, pic] of [['prism', solid('prism', n)], ['pyramid', solid('pyramid', n)], ['pyramid', pyramidNet(n)]]) drawn.set(JSON.stringify(pic), { kind, n });
+  }
+  const found = new Set();
+  for (const level of LEVELS) {
+    const max = level === 'b' ? 6 : 8;
+    for (const type of typesFor(1, level)) {
+      for (let seed = 0; seed < 500; seed++) {
+        const { text, pic } = type.make(rng(seed));
+        if (!pic || !/this (solid|net)\b/i.test(text)) continue;
+        // Prism nets put their two bases in random places, so count the rectangles.
+        const n = drawn.get(JSON.stringify(pic))?.n ?? (/this net folds into a solid/i.test(text) ? pic.s.length - 2 : undefined);
+        if (n === undefined) continue;
+        found.add(type.id);
+        assert.ok(n <= max, `${type.id} seed ${seed}: ${n}-sided base to count`);
+      }
+    }
+  }
+  assert.deepEqual([...found].sort(), ['b-net-faces', 'b-solid-edges', 'b-solid-faces', 'h-total-parts', 'r-net-edges', 'r-vertices']);
+  for (let seed = 0; seed < 500; seed++) {
+    const { p } = typesFor(1, 'b').find((t) => t.id === 'b-base-sides').make(rng(seed));
+    assert.ok(p.f - (p.kind === 'prism' ? 2 : 1) <= 10, `b-base-sides seed ${seed}: more than 10 sides`);
+  }
 });

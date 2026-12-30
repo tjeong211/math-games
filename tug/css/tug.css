@@ -103,6 +103,13 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .qcard .qtext{font-size:clamp(18px,1.8vw,24px);font-weight:600;line-height:1.35}
 .qcard .fig{margin:6px 0 0;transform-origin:top left}
 .qcard .fig svg{max-height:22vh}
+/* Room to spare on a tall projector: bigger shape pictures so their labels can be read. At 800 high there is none. */
+@media (min-height:1000px){.qcard .fig svg[aria-label="picture for the question"]{max-height:32vh;max-width:calc(100% - 80px)}}
+/* Tape diagrams: every box the same width, shrunk until the longest row fits beside its labels. Also used by the student page (#qpic). */
+.qcard .fig,#qpic{container-type:inline-size;width:100%}
+.qcard .tape,#qpic .tape{font-size:clamp(14px,4cqw,24px)}
+.tape>div:not(.note):not(.bx):not(.tot){white-space:nowrap}
+.tape .bx i{width:clamp(20px,calc((100cqw - var(--x) * .62em - 70px) / var(--m)),66px)}
 .tools{margin-top:14px}
 .who{margin-top:14px}.who summary::before{content:"▸";margin-right:8px}.who[open] summary::before{content:"▾"}.who summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;color:var(--mute)}
 .who .rosters{margin-top:6px}

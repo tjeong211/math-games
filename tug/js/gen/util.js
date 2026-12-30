@@ -143,7 +143,7 @@ export function tape(rows, { tot, note } = {}) {
 // Double number line with line names a and b. pts: [value, label on a, label on b]; m = value at the right end.
 export function dnl(a, b, pts, m) {
   const p = pts.map(([v, x, y]) => [num(v), String(x), String(y)]);
-  return { t: 'dnl', a, b, m: m === undefined ? Math.max(...p.map((q) => q[0])) : num(m), p };
+  return { t: 'dnl', st: 1, a, b, m: m === undefined ? Math.max(...p.map((q) => q[0])) : num(m), p };
 }
 
 // 100 / 3 -> "33 1/3", 12.5 -> "12.5": never a long float.

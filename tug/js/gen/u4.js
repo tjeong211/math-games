@@ -19,7 +19,7 @@ const amount = (v, one, more) => `${txt(v)} ${many(v, one, more)}`; // "1/2 cup"
 // "A" or "An" before a number: an 8, an 11, an 18.
 const an = (s) => (/^(8|1[18](?!\d))/.test(s) ? 'An' : 'A');
 const PARTS = { 2: 'halves', 3: 'thirds', 4: 'fourths', 5: 'fifths', 6: 'sixths', 8: 'eighths', 10: 'tenths', 12: 'twelfths' };
-const NAMES = ['Ana', 'Leo', 'Mia', 'Sam', 'Kai', 'Ben', 'Kim', 'Zoe', 'Max', 'Ava'];
+const NAMES = ['Ana', 'Leo', 'Mia', 'Sam', 'Kai', 'Ben', 'Kim', 'Zoe', 'Max', 'Omar'];
 const pair2 = (r) => { const i = int(r, 0, NAMES.length - 1); return [NAMES[i], NAMES[(i + int(r, 1, NAMES.length - 1)) % NAMES.length]]; };
 
 // A fraction between 0 and 1 in lowest terms, with denominator from lo to hi.
@@ -253,7 +253,7 @@ const B = [
     const s = int(r, 2, 12);
     const k = int(r, 2, 9);
     return timesAs(W(s * k), W(s), `How many times as big as ${s} is ${s * k}?`,
-      [[`${s * k}`, W(s * k)], [`${s}`, W(s)]]);
+      [['big', W(s * k)], ['small', W(s)]]);
   }, checkAs),
   type('b-ropes', 4, (r) => {
     const [thing, unit] = pick(r, [['rope', 'ft'], ['ribbon', 'in'], ['board', 'ft'], ['string', 'cm']]);

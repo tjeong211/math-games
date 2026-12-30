@@ -360,11 +360,11 @@ const B = [
 
   // ---- 4 Polyhedra and Nets ----
   type('b-solid-faces', 4, (r) => {
-    const [kind, n] = [kindOf(r), int(r, 3, 10)];
+    const [kind, n] = [kindOf(r), int(r, 3, 6)];
     return Q('How many faces does this solid have? Count the hidden ones too.', num(F(faces(kind, n)), 'faces'), { kind, n }, solid(kind, n));
   }, ({ kind, n }) => num(F(eulerEdges(kind, n) - corners(kind, n) + 2), 'faces')),
   type('b-net-faces', 4, (r) => {
-    const [kind, n] = [kindOf(r), int(r, 3, 8)];
+    const [kind, n] = [kindOf(r), int(r, 3, 6)];
     const pic = kind === 'prism' ? prismNet(n, int(r, 0, n - 1), int(r, 0, n - 1)) : pyramidNet(n);
     return Q('This net folds into a solid. How many faces does the solid have?', num(F(faces(kind, n)), 'faces'), { pic }, pic);
   }, ({ pic }) => num(F(pic.s.length), 'faces')),
@@ -374,12 +374,12 @@ const B = [
     return Q(`How many faces do ${k} ${name}s have in all?`, num(F(k * faces(kind, n)), 'faces'), { kind, n, k }, solid(kind, n));
   }, ({ kind, n, k }) => num(F(fit(k * (eulerEdges(kind, n) - corners(kind, n) + 2), 1)), 'faces')),
   type('b-solid-edges', 4, (r) => {
-    const [kind, n] = [kindOf(r), int(r, 3, 10)];
+    const [kind, n] = [kindOf(r), int(r, 3, 6)];
     const pic = solid(kind, n);
     return Q('How many edges does this solid have? Dashed edges are hidden ones.', num(F(edges(kind, n)), 'edges'), { pic }, pic);
   }, ({ pic }) => num(F(drawnEdges(pic)), 'edges')),
   type('b-base-sides', 4, (r) => {
-    const [kind, n] = [kindOf(r), int(r, 3, 20)];
+    const [kind, n] = [kindOf(r), int(r, 3, 10)];
     return Q(`A ${kind} has ${faces(kind, n)} faces. How many sides does its base have?`, num(F(n), 'sides'), { kind, f: faces(kind, n) });
   }, ({ kind, f }) => num(F(f - (kind === 'prism' ? 2 : 1)), 'sides')),
 
@@ -589,7 +589,7 @@ const R = [
     return Q(`How many edges does ${n === 8 ? 'an' : 'a'} ${solidName(kind, n)} have?`, num(F(edges(kind, n)), 'edges'), { kind, n });
   }, ({ kind, n }) => num(F(drawnEdges(solid(kind, n))), 'edges')),
   type('r-vertices', 4, (r) => {
-    const [kind, n] = [kindOf(r), int(r, 3, 10)];
+    const [kind, n] = [kindOf(r), int(r, 3, 8)];
     const pic = solid(kind, n);
     return Q('How many vertices (corners) does this solid have?', num(F(corners(kind, n)), 'vertices'), { pic }, pic);
   }, ({ pic }) => num(F(drawnCorners(pic)), 'vertices')),
@@ -782,7 +782,7 @@ const H = [
     if (h1 === h2) return null;
     const pic = poly([[[[0, 0], [b, 0], [b * 0.4, h1]], 1], [[[0, 0], [b, 0], [b * 0.6, -h2]], 2]], {
       dash: [[[b * 0.4, h1], [b * 0.4, 0]], [[b * 0.6, -h2], [b * 0.6, 0]]], check: (b * (h1 + h2)) / 2,
-      lab: [[b * 0.2, 0, `${b} ${u}`, 't'], [b * 0.4, h1 / 2, `${h1} ${u}`, 'r'], [b * 0.6, -h2 / 2, `${h2} ${u}`, 'r']],
+      lab: [[b * 0.32, 0, `${b} ${u}`, 'b'], [b * 0.4, h1 / 2, `${h1} ${u}`, 'r'], [b * 0.6, -h2 / 2, `${h2} ${u}`, 'r']],
     });
     return Q('Two triangles share a base. What is their total area?', sq(F((b * (h1 + h2)) / 2), u), { pic, u }, pic);
   }, ({ pic, u }) => sq(picArea(pic), u)),
@@ -869,7 +869,7 @@ const H = [
     return Q(`A ${kind} has ${corners(kind, n)} vertices. How many edges does it have?`, num(F(edges(kind, n)), 'edges'), { kind, v: corners(kind, n) });
   }, ({ kind, v }) => { const n = kind === 'prism' ? fit(v, 2) : v - 1; return num(F(kind === 'prism' ? n + n + n : n + n), 'edges'); }),
   type('h-total-parts', 4, (r) => {
-    const [kind, n] = [kindOf(r), int(r, 3, 10)];
+    const [kind, n] = [kindOf(r), int(r, 3, 8)];
     return Q('Add the number of faces, edges and vertices of this solid. What is the total?', num(F(faces(kind, n) + edges(kind, n) + corners(kind, n))),
       { kind, n }, solid(kind, n));
   }, ({ kind, n }) => {

@@ -117,7 +117,7 @@ const GROUPS = [
   ['cars', 'bikes', '🚗', '🚲', 'things'],
   ['cookies', 'cupcakes', '🍪', '🧁', 'treats'],
 ];
-const NAMES = ['Ann', 'Ben', 'Lia', 'Max', 'Sam', 'Ana', 'Leo', 'Mia', 'Kai', 'Omar', 'Rosa', 'Jo'];
+const NAMES = ['Ann', 'Ben', 'Lia', 'Max', 'Sam', 'Eva', 'Leo', 'Diego', 'Kai', 'Omar', 'Rosa', 'Jo'];
 const twoNames = (r) => {
   const a = pick(r, NAMES);
   for (;;) {
@@ -378,7 +378,7 @@ const B = [
     const b = int(r, 2, 6);
     const u = int(r, 2, 9);
     return Q(`A mix uses 1 cup of ${x} for every ${b} cups of ${y}. You use ${u} cups of ${x}. How many cups of ${y} do you need?`,
-      num(b * u, 'cups'), { b, u }, tape([[x, 1, [`${u} cups`]], [y, b, Array(b).fill('?')]]));
+      num(b * u, 'cups'), { b, u }, tape([[x, 1, [`${u}`]], [y, b, Array(b).fill('?')]]));
   }, ({ b, u }) => num(Array(b).fill(u).reduce((s, k) => s + k), 'cups')),
 ];
 

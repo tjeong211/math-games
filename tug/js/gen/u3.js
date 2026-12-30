@@ -24,7 +24,7 @@ function dollarText(v) {
 const cash = (cents) => dollarText(F(cents, 100));
 const an = (t) => (/^\$?(8|1[18](?![\d,]))/.test(t) ? 'An' : 'A');
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-const NAMES = ['Ana', 'Leo', 'Mia', 'Sam', 'Kai', 'Max', 'Eli', 'Zoe', 'Ben', 'Ava', 'Lee', 'Jo'];
+const NAMES = ['Ana', 'Leo', 'Mia', 'Sam', 'Kai', 'Max', 'Eli', 'Zoe', 'Ben', 'Omar', 'Rosa', 'Jo'];
 const name = (r) => pick(r, NAMES);
 const many = (n, [one, more]) => `${big(n)} ${n === 1 ? one : more}`;
 
