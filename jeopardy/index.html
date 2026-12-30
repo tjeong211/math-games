@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Math 6 Jeopardy</title>
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
 <meta name="claude:search" content="A classroom Jeopardy-style quiz game for 6th grade math. Pick a unit and a level (Beginner, Intermediate or Expert), then play on a board of point tiles with team scores, a timer, Daily Double and Final Jeopardy.">
-<link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/pic.css">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/pic.css">
 <style>
 /* Same look as the Class Hub: cream paper, monthly pastel palette (themes/themes.js), Fredoka titles, Lexend body.
    Colours are set by applyTheme() in js/theme.js; these are December's fallbacks. */
@@ -28,6 +28,7 @@ button{font:inherit;cursor:pointer;min-height:44px;border-radius:14px;border:0;c
 .stk{display:block;width:100%;height:auto}
 .btn{background:var(--soft);border:1.5px solid var(--line);padding:0 16px;font-weight:600;font-size:15px}
 .btn.main{background:var(--blue);border-color:var(--blue);color:#fff}
+.home{display:inline-flex;align-items:center;min-height:44px;border-radius:14px;margin-bottom:10px;color:var(--ink);text-decoration:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* start menu */
@@ -105,7 +106,7 @@ button{font:inherit;cursor:pointer;min-height:44px;border-radius:14px;border:0;c
 </head>
 <body>
 <div id="menuWrap">
-<header class="hero"><div class="in"><div class="txt"><h1>Math 6 Jeopardy</h1><p>Pick a unit and a level, then start the game.</p></div><div class="pic" id="heroPic"></div></div></header>
+<header class="hero"><div class="in"><div class="txt"><a class="btn home" href="../">← Games</a><h1>Math 6 Jeopardy</h1><p>Pick a unit and a level, then start the game.</p></div><div class="pic" id="heroPic"></div></div></header>
 <section class="menu" id="menu">
   <div class="step"><h2>1. Choose a unit</h2><div class="units" id="units"></div></div>
   <div class="step"><h2>2. Choose a level</h2><div class="levels" id="levels">
@@ -157,10 +158,10 @@ button{font:inherit;cursor:pointer;min-height:44px;border-radius:14px;border:0;c
   </div>
 </div>
 <script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>
-<script src="js/theme.js"></script>
-<script src="js/pic.js"></script>
-<script src="data/games.js"></script>
-<script src="data/pictures.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/pic.js"></script>
+<script src="../data/games.js"></script>
+<script src="../data/pictures.js"></script>
 <script>
 {
 let G,GID,CATS,FINAL,KEY,N,VALS,st;

@@ -4,7 +4,7 @@
 // Needs Playwright + python3. Port 8767 must be free.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -13,6 +13,8 @@ const out = root + 'tests/out/';
 const mode = process.argv[2] === 'before' ? 'before' : 'after';
 const URL0 = 'http://127.0.0.1:8767/';
 const SHOTS = ['menu', 'u1-board', 'u1-clue', 'u2h-tape'];
+// Jeopardy was at the root before the home page was added, so "before" images can come from an older checkout.
+const GAME = URL0 + (existsSync(root + 'jeopardy/index.html') ? 'jeopardy/' : '');
 mkdirSync(out, { recursive: true });
 
 const server = spawn('python3', ['-m', 'http.server', '8767', '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
@@ -45,21 +47,22 @@ try {
     });
     await page.mouse.move(0, 0);
     // Chromium anti-aliases the native Sound dropdown's text differently from run to run, so leave it out.
-    await page.addStyleTag({ content: '#snd{color:transparent!important}' });
+    // The "← Games" link is the one intended difference; tests/home.e2e.mjs checks it.
+    await page.addStyleTag({ content: '#snd{color:transparent!important}.home{display:none!important}' });
     await page.screenshot({ path: `${out}${mode}-${name}.png`, fullPage: true, animations: 'disabled' });
   };
 
   let page = await newPage();
-  await page.goto(URL0);
+  await page.goto(GAME);
   await shot(page, 'menu');
-  await page.goto(URL0 + '#u1');
+  await page.goto(GAME + '#u1');
   await shot(page, 'u1-board');
   await page.click('.tile[data-i="12"]');
   await page.click('#bRev');
   if (!await page.locator('#fig > *').count()) fail('u1 clue 12 has no picture');
   await shot(page, 'u1-clue');
   page = await newPage();
-  await page.goto(URL0 + '#u2h');
+  await page.goto(GAME + '#u2h');
   const tape = await page.evaluate(() => {
     const [k] = Object.entries(PICS.u2h).find(([k, s]) => k !== 'F' && s.t === 'tape');
     const [c, r] = k.split('.').map(Number);

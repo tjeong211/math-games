@@ -1,4 +1,4 @@
-/* Tug of War teacher screen. Same look as Jeopardy (index.html): cream paper, monthly colours from js/theme.js, Fredoka titles, Lexend body.
+/* Tug of War teacher screen. Same look as Jeopardy (jeopardy/index.html): cream paper, monthly colours from js/theme.js, Fredoka titles, Lexend body.
    These are December's fallbacks; applyTheme() overrides all but --ink, --neg and the team B colour. */
 :root{color-scheme:light dark;--bg:light-dark(#FBF5EA,#1d1817);--card:light-dark(#fdf9f2,#28201e);--soft:light-dark(#DDE8D6,#2a2120);--wash:light-dark(#A3C29A,#35292a);--line:light-dark(#efb8a6,#4a2f2e);--ink:light-dark(#2e2822,#f3ede4);--mute:light-dark(#5f574e,#c4b9ac);--blue:#B5242C;--blue-ink:light-dark(#a3212a,#f3a8a3);--neg:light-dark(#b3261e,#ff9b8f);--wc:0 12px 24px -16px #00000040,0 3px 0 -1px #0000001a;
   --ta:var(--blue);--ta-ink:var(--blue-ink);--tb:#2f6b5e;--tb-ink:light-dark(#2f6b5e,#9fd4c4)}
@@ -14,6 +14,7 @@ button:disabled{cursor:not-allowed;opacity:.5}
 [hidden]{display:none!important}
 .stk{display:block;width:100%;height:auto}
 .btn{background:var(--soft);border:1.5px solid var(--line);padding:0 18px;font-weight:600;font-size:17px}
+.home{display:inline-flex;align-items:center;min-height:44px;border-radius:14px;margin-bottom:10px;color:var(--ink);text-decoration:none}
 .btn.big{font-size:22px;min-height:62px;padding:0 32px;border-radius:18px}
 .btn.warn{color:var(--neg)}
 .btn.armed{background:var(--neg);border-color:var(--neg);color:#fff}
