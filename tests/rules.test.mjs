@@ -72,7 +72,7 @@ test('other Google account cannot update game', async () => {
   await assertSucceeds(deleteDoc(doc(teacher(T), 'games/ABCD')));
 });
 
-test("student can create own player doc only while status == 'lobby' or 'playing'; nick length 1..24", async () => {
+test("student can create own player doc only while status == 'lobby' or 'playing'; nick length 1..12", async () => {
   const mine = (uid, data) => setDoc(doc(student(uid), `games/ABCD/players/${uid}`), data);
   await assertFails(mine('N0', player())); // no game
   for (const [status, ok] of [['lobby', true], ['playing', true], ['paused', false], ['over', false]]) {
@@ -80,8 +80,8 @@ test("student can create own player doc only while status == 'lobby' or 'playing
     await (ok ? assertSucceeds : assertFails)(mine('new_' + status, player()));
   }
   await seed('games/ABCD', game({ status: 'lobby' }));
-  await assertSucceeds(mine('N1', player({ nick: '123456789012345678901234' })));
-  await assertFails(mine('N2', player({ nick: '1234567890123456789012345' })));
+  await assertSucceeds(mine('N1', player({ nick: '123456789012' })));
+  await assertFails(mine('N2', player({ nick: '1234567890123' })));
   await assertFails(mine('N3', player({ nick: '' })));
   await assertFails(mine('N4', player({ nick: 7 })));
   await assertFails(mine('N5', player({ team: 'C' })));

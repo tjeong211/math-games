@@ -15,5 +15,5 @@
 - `tug/join.html` must never load `data/games.js`, `tug/js/gen/`, `tug/js/answers.js` or `tug/js/game.js` (answers stay on the teacher screen).
 - Question makers are in `tug/js/gen/`. Every question type must pass the harness (`tests/gen-harness.mjs`): run `npm test`.
 - `firestore.rules` holds the teacher's uid; the rules published in the Firebase console must match the file.
-- Students type a nickname or their full name (teacher's choice, 2026-12-30), up to 24 characters. Names stay in Firestore only until the game is finished or a day old. Never put student names in the repo or tests.
+- Students type a nickname or their full name (teacher's choice, 2026-12-30), up to 12 characters. Names stay in Firestore only until the game is finished or a day old. Never put student names in the repo or tests.
 - Real Firebase setup: follow "First-time Firebase setup" in README.md (includes limiting game creation in `firestore.rules` to the teacher's uid, not email). The free plan has no TTL, so the teacher screen deletes day-old games at sign-in; TTL on `expireAt` is optional (paid plan only).

@@ -25,7 +25,7 @@ Two teams, one rope; every student answers on their own iPad.
 
 1. Open `tug/` on the teacher computer and sign in with Google.
 2. Pick the unit, level, win margin and time, then **Create game**.
-3. Students scan the QR code and type a nickname or their full name (up to 24 characters). Press **Start** when both teams have players.
+3. Students scan the QR code and type a nickname or their full name (up to 12 characters). Press **Start** when both teams have players.
 4. Press **Finish** at the end to delete the game's data. In the lobby, **Cancel game** does the same.
 
 Anonymous student sign-ins pile up in Firebase Authentication, and `tug/test.html` leaves `pings/` entries that are never deleted. Neither holds personal data.
