@@ -11,8 +11,16 @@ import { int, pick, money, amodel, bars, objs, rectShape } from './util.js';
 // ---------- numbers and text ----------
 const D = (k, places) => F(k, 10 ** places); // 245, 2 -> 2.45
 const s = (k, places) => toDecimal(D(k, places), places); // shortest decimal text
-const cash = (cents) => money(F(cents, 100));
 const big = (n) => n.toLocaleString('en-US'); // 1,035
+// Money as a teacher writes it: $14 for whole dollars, else $4.50; commas from $1,000.
+function dollarText(v) {
+  if (v.d === 1) return `$${big(v.n)}`;
+  const [w, c] = money(v).slice(1).split('.');
+  return `$${big(Number(w))}.${c}`;
+}
+const cash = (cents) => dollarText(F(cents, 100));
+// "A" or "An" before a number: an 8, an 11, an 18 (and 80-89, 8.4, 11.5 ...).
+const an = (numText) => (/^(8|1[18](?![\d,]))/.test(numText) ? 'An' : 'A');
 // A whole number from lo to hi whose last digit is not 0 (so 2.40 does not show as 2.4).
 function nz(r, lo, hi) {
   for (;;) {
@@ -23,9 +31,14 @@ function nz(r, lo, hi) {
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
 // ---------- answers ----------
-const num = (v, unit = '') => ({ show: toDecimal(v, 3) + (unit && ` ${unit}`), kind: 'num', v });
-const dollars = (v) => ({ show: money(v), kind: 'num', v });
-const rem = (q, r) => ({ show: `${q} R${r}`, kind: 'rem', v: [q, r] });
+// Decimal text with commas from 1,000 (1,216 or 1,216.5).
+function decText(v) {
+  const [w, f] = toDecimal(v, 3).split('.');
+  return big(Number(w)) + (f ? `.${f}` : '');
+}
+const num = (v, unit = '') => ({ show: decText(v) + (unit && ` ${unit}`), kind: 'num', v });
+const dollars = (v) => ({ show: dollarText(v), kind: 'num', v });
+const rem = (q, r) => ({ show: `${big(q)} R${r}`, kind: 'rem', v: [q, r] });
 
 // ---------- the paper methods used by check() ----------
 // Whole number n with the point moved k places left: place(1275, 3) -> 1.275.
@@ -186,8 +199,8 @@ const B = [
 
   // ---- 2 Long Division ----
   type('b-div-2by1', 2, (r) => {
-    const d = int(r, 2, 9);
-    const q = int(r, 11, Math.floor(99 / d));
+    const q = int(r, 11, 49); // quotient first, so answers are spread out
+    const d = int(r, 2, Math.floor(99 / q));
     return Q(`${q * d} ÷ ${d} = ?`, num(F(q)), { n: q * d, d });
   }, ({ n, d }) => num(F(wholeDiv(n, d)))),
   type('b-div-3by1', 2, (r) => {
@@ -247,6 +260,7 @@ const B = [
   }, ({ a, b, c }) => num(F(a * (b + c)))),
   type('b-dist-back', 4, (r) => {
     const [a, b, c] = [int(r, 2, 5), int(r, 1, 9), int(r, 1, 9)];
+    if (b === c) return null;
     return Q(`Use the distributive property: ${a} × ${b} + ${a} × ${c} = ?`, num(F(a * (b + c))), { a, b, c },
       amodelOf(a, [b, c], [String(b), String(c)]));
   }, ({ a, b, c }) => num(F(a * b + a * c))),
@@ -327,6 +341,7 @@ const R = [
   type('r-add-hundredths', 0, (r) => {
     const a = nz(r, 101, 2999);
     const b = nz(r, 101, 2999);
+    if (a + b > 5000) return null; // sums up to 50
     return Q(`${s(a, 2)} + ${s(b, 2)} = ?`, num(add(D(a, 2), D(b, 2))), { a, b });
   }, ({ a, b }) => num(place(a + b, 2))),
   type('r-whole-minus', 0, (r) => {
@@ -461,8 +476,8 @@ const R = [
   }, ({ a, n }) => num(F(a * n))),
   type('r-dist-back', 4, (r) => {
     const a = int(r, 3, 9);
-    const b = nz(r, 11, 28);
-    const c = 10 - (b % 10);
+    const b = nz(r, 11, 58);
+    const c = r() < 0.7 ? 10 - (b % 10) : int(r, 2, 9); // mostly "make a ten", sometimes not
     const [x, y] = order(r, b, c);
     return Q(`Use the distributive property: ${a} × ${x} + ${a} × ${y} = ?`, num(F(a * (b + c))), { a, b, c },
       amodelOf(a, [x, y], [String(x), String(y)]));
@@ -550,7 +565,11 @@ const H = [
     const [lo, hi] = [t.reduce((x, y) => (y < x ? y : x)), t.reduce((x, y) => (y > x ? y : x))];
     return Q(`Three runners finish in ${s(t[0], 2)} s, ${s(t[1], 2)} s and ${s(t[2], 2)} s. How much faster was the fastest runner than the slowest?`,
       num(sub(D(hi, 2), D(lo, 2)), 's'), { t });
-  }, ({ t }) => num(place(Math.max(...t) - Math.min(...t), 2), 's')),
+  }, ({ t }) => {
+    let gap = 0; // the biggest difference between any two times
+    for (const x of t) for (const y of t) if (x - y > gap) gap = x - y;
+    return num(place(gap, 2), 's');
+  }),
 
   // ---- 1 Multiplying Decimals ----
   type('h-mul-hundredths', 1, (r) => {
@@ -583,9 +602,9 @@ const H = [
     const w = nz(r, 5, W - 8);
     const m = (k) => `${s(k, 1)} m`;
     const [thing, piece, end] = pick(r, [
-      ['A rug', `A ${s(l, 1)} m by ${s(w, 1)} m piece is cut out.`, 'What area is left?'],
+      ['A rug', `${an(s(l, 1))} ${s(l, 1)} m by ${s(w, 1)} m piece is cut out.`, 'What area is left?'],
       ['A wall', `It has a window ${s(l, 1)} m by ${s(w, 1)} m.`, 'What area of the wall is left to paint?'],
-      ['A garden', `A ${s(l, 1)} m by ${s(w, 1)} m pond is in it.`, 'What area is left for plants?'],
+      ['A garden', `${an(s(l, 1))} ${s(l, 1)} m by ${s(w, 1)} m pond is in it.`, 'What area is left for plants?'],
     ]);
     const pic = rectShape(D(L, 1), D(W, 1), {
       lw: m(L), lh: m(W),
@@ -636,7 +655,7 @@ const H = [
     const [things, box] = pick(r, [['cookies', 'box'], ['crayons', 'box'], ['cupcakes', 'tray'], ['pencils', 'pack']]);
     const size = int(r, 12, 36);
     const n = int(r, 1000, 2500);
-    if (n % size === 0) return null;
+    if (n % size < 2) return null; // at least 2 left, so the unit word is plural
     return Q(`${big(n)} ${things} are packed ${size} to a ${box}. Only full ${box === 'box' ? 'boxes' : `${box}s`} are sent. How many ${things} are left over?`,
       num(F(n % size), things), { n, size, things });
   }, ({ n, size, things }) => num(F(longDivide(String(n), size).r), things)),
@@ -663,8 +682,8 @@ const H = [
     return Q(`${who} uses ${s(g1, 1)} gallons of gas to go ${s(mpg * g1, 1)} miles. How far can it go on ${s(g2, 1)} gallons?`,
       num(mul(div(D(mpg * g1, 1), D(g1, 1)), D(g2, 1)), 'miles'), { d1: mpg * g1, g1, g2 });
   }, ({ d1, g1, g2 }) => {
-    const perGallon = divideDecimals(s(d1, 1), s(g1, 1)); // miles for 1 gallon
-    return num(place(perGallon.n * g2, 1), 'miles'); // a whole number of miles, times tenths
+    // miles × new gallons first (tenths × tenths = hundredths), then ÷ old gallons
+    return num(divideDecimals(s(d1 * g2, 2), s(g1, 1)), 'miles');
   }),
   type('h-ddiv-hundredths', 3, (r) => {
     const d = nz(r, 12, 95);
@@ -723,7 +742,7 @@ const H = [
     const p = 5 * int(r, 3, 19);
     const k = int(r, 4, 16);
     const L = p * k;
-    return Q(`A ${s(L, 2)} m board is cut into pieces ${s(p, 2)} m long. How many pieces?`,
+    return Q(`${an(s(L, 2))} ${s(L, 2)} m board is cut into pieces ${s(p, 2)} m long. How many pieces?`,
       num(div(D(L, 2), D(p, 2)), 'pieces'), { L, p }, bars([['board', D(L, 2), `${s(L, 2)} m`], ['1 piece', D(p, 2), `${s(p, 2)} m`]]));
   }, ({ L, p }) => num(divideDecimals(s(L, 2), s(p, 2)), 'pieces')),
   type('h-gas-cost', 5, (r) => {

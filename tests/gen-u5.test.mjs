@@ -51,6 +51,49 @@ test('every type gives many different questions', () => {
   }
 });
 
+test('no single answer is more than 20% of a type', () => {
+  for (const level of LEVELS) {
+    for (const type of typesFor(5, level)) {
+      const count = new Map();
+      for (let seed = 0; seed < RUNS; seed++) {
+        const key = type.make(rng(seed)).answer.show;
+        count.set(key, (count.get(key) || 0) + 1);
+      }
+      const [show, n] = [...count].sort((x, y) => y[1] - x[1])[0];
+      assert.ok(n <= RUNS * 0.2, `${type.id} (${level}): "${show}" is ${Math.round((100 * n) / RUNS)}% of answers`);
+    }
+  }
+});
+
+test('written the way a teacher writes it', () => {
+  for (const level of LEVELS) {
+    for (const type of typesFor(5, level)) {
+      for (let seed = 0; seed < RUNS; seed++) {
+        const { text, pic, answer } = type.make(rng(seed));
+        const where = `${type.id} seed ${seed}`;
+        const writing = [text, answer.show, JSON.stringify(pic ?? '')].join(' | ');
+        assert.doesNotMatch(writing, /\$[\d,]+\.00(?!\d)/, `${where}: whole dollars with .00: ${writing}`);
+        assert.doesNotMatch(`${text} | ${answer.show}`, /(?<![.\d])\d{4}/, `${where}: number of 1,000 or more without a comma: ${text} => ${answer.show}`);
+        assert.doesNotMatch(text, /(^|[.?] )A (8|11|18)(?![\d,])/, `${where}: "A" should be "An": ${text}`);
+        assert.doesNotMatch(answer.show, /^1 \w+s$/, `${where}: plural unit after 1: ${answer.show}`);
+      }
+    }
+  }
+});
+
+test('range rules from review', () => {
+  const byId = (level, id) => typesFor(5, level).find((t) => t.id === id);
+  const answers = new Set();
+  for (let seed = 0; seed < RUNS; seed++) {
+    const sum = byId('r', 'r-add-hundredths').make(rng(seed)).answer.v;
+    assert.ok(sum.n / sum.d <= 50, `r-add-hundredths seed ${seed}: sum over 50`);
+    const { b, c } = byId('b', 'b-dist-back').make(rng(seed)).p;
+    assert.notEqual(b, c, `b-dist-back seed ${seed}: equal parts`);
+    answers.add(byId('r', 'r-dist-back').make(rng(seed)).answer.show);
+  }
+  assert.ok(answers.size >= 60, `r-dist-back has only ${answers.size} different answers`);
+});
+
 test('makeQuestion never hands a picture with areaCheck to students', () => {
   for (const level of LEVELS) {
     for (const type of typesFor(5, level)) {
