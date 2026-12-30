@@ -66,9 +66,8 @@ try {
   await s1.goto(link);
   await onScreen(s1, 'join');
   const nick = s1.locator('#nick');
-  assert.equal(await nick.getAttribute('maxlength'), '12');
-  assert.match(await s1.locator('#join').innerText(), /Nickname or seat number/);
-  assert.match(await s1.locator('#join').innerText(), /Not your full name/);
+  assert.equal(await nick.getAttribute('maxlength'), '24');
+  assert.match(await s1.locator('#join').innerText(), /Nickname or full name/);
   await shot(s1, 'join');
   await s1.click('#bJoin'); // empty nickname: stays on join
   await s1.waitForTimeout(300);
@@ -95,7 +94,7 @@ try {
   assert.equal(p1.expireAt.toMillis(), g1.expireAt.toMillis());
   await until('s2 on Team B', async () => /Team B/.test(await s2.locator('#wait').innerText()));
   assert.match(await s3.locator('#wait').innerText(), /Team A/);
-  step('join: nickname trimmed, max 12, wait screen shows the host-given team');
+  step('join: nickname trimmed, max 24, wait screen shows the host-given team');
   await shot(s2, 'wait');
 
   // 3. Start. Whose turn it is sees the question; the teammate sees "Help your teammate".

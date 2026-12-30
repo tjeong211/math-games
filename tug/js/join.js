@@ -169,8 +169,8 @@ function setRope() {
 // ---------- join ----------
 $('fJoin').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const nick = $('nick').value.trim().slice(0, 12);
-  if (!nick) { $('joinFb').textContent = 'Type a nickname.'; return $('nick').focus() }
+  const nick = $('nick').value.trim().slice(0, 24);
+  if (!nick) { $('joinFb').textContent = 'Type your name.'; return $('nick').focus() }
   if (joining || !game || !['lobby', 'playing'].includes(game.status)) return;
   joining = true;
   $('bJoin').disabled = true;

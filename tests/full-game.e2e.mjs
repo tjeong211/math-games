@@ -63,7 +63,7 @@ try {
 
   // 2. Four iPads join, one after the other: teams alternate.
   const ipads = {};
-  for (const name of ['Seat 4', 'Tiger', 'Seat 7', 'Panda']) {
+  for (const name of ['Seat 4', 'Tiger', 'Seat 7', 'Panda Bear Seat Number 2']) {
     const p = ipads[name] = await open(name, { viewport: { width: 820, height: 1180 }, hasTouch: true });
     await p.goto(link);
     await onScreen(p, 'join');
@@ -73,9 +73,9 @@ try {
     await until(`${name} on the teacher screen`, async () => await host.locator('.rosters .nick', { hasText: name }).count() > 0);
   }
   assert.deepEqual(await host.locator('#teamA .nick').allInnerTexts(), ['Seat 4', 'Seat 7']);
-  assert.deepEqual(await host.locator('#teamB .nick').allInnerTexts(), ['Tiger', 'Panda']);
+  assert.deepEqual(await host.locator('#teamB .nick').allInnerTexts(), ['Tiger', 'Panda Bear Seat Number 2']);
   await shot(host, 'lobby');
-  step('4 iPads join: Seat 4 and Seat 7 on A, Tiger and Panda on B');
+  step('4 iPads join: Seat 4 and Seat 7 on A, Tiger and Panda Bear Seat Number 2 on B');
 
   const seed = pictureSeed('b');
   await updateDoc(doc(db, 'games', code), { seed });
@@ -157,7 +157,7 @@ try {
   assert.match(await host.locator('#winner').innerText(), /Team A wins/);
   for (const p of Object.values(ipads)) await onScreen(p, 'end');
   assert.match(await ipads['Seat 7'].locator('#end').innerText(), /Your team wins!/);
-  assert.match(await ipads.Panda.locator('#end').innerText(), /Team A wins!/);
+  assert.match(await ipads['Panda Bear Seat Number 2'].locator('#end').innerText(), /Team A wins!/);
   await allSeen(7);
   await shot(host, 'end');
   step('A wins at rope 4 (A 5 right, B 1): end screen on the teacher screen and all iPads');

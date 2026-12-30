@@ -29,7 +29,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasAll(['nick', 'team', 'at', 'expireAt'])
           && request.resource.data.keys().hasOnly(['nick', 'team', 'at', 'expireAt'])
           && request.resource.data.nick is string
-          && request.resource.data.nick.size() >= 1 && request.resource.data.nick.size() <= 12
+          && request.resource.data.nick.size() >= 1 && request.resource.data.nick.size() <= 24
           && request.resource.data.team in ['A', 'B']
           && request.resource.data.at == request.time
           && request.resource.data.expireAt is timestamp
