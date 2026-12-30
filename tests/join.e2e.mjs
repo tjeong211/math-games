@@ -281,6 +281,12 @@ try {
   assert.equal(await s2.inputValue('#ans'), '');
   step('new seed without seeing "over": old lock and feedback dropped');
 
+  // 10d. Over with no winner (the teacher screen is deleting the game): no "Team null wins!".
+  await updateDoc(doc(db, 'games', code), { status: 'over', winner: null });
+  await onScreen(s1, 'note');
+  assert.equal((await s1.locator('#note').innerText()).trim(), 'This game is over.');
+  step('cancelled game: "This game is over."');
+
   // 11. No answers on the student page: page source and network requests.
   const studentReqs = requests.filter((u) => u.startsWith(`http://127.0.0.1:${PORT}/`));
   const bad = studentReqs.filter((u) => FORBIDDEN.test(new URL(u).pathname));

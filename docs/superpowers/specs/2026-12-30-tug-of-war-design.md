@@ -97,7 +97,7 @@ iPad-to-computer (peer-to-peer) links, which school networks often block.
      and the timer. Buttons: Pause, Skip student (for someone absent or stuck on a broken
      iPad: the next teammate gets the same question), End game.
 4. **End:** a winner screen. "Play again" keeps the teams. "Finish" deletes the game data.
-   Games left open are deleted automatically after 24 hours.
+   Games left open are deleted the next time the teacher opens the teacher screen, once they are a day old (the free plan has no automatic deletion).
 
 ### Question generators (new numbers every time)
 

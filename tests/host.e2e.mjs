@@ -1,7 +1,7 @@
 // Teacher screen (tug/index.html) against the emulators. Run with: npm run test:e2e. Port 8769 must be free.
 // Fake students and a few test-only changes go through the Firebase SDK in Node.
 import assert from 'node:assert/strict';
-import { doc, getDoc, getDocs, collection, setDoc, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, addDoc, updateDoc, serverTimestamp, onSnapshot, Timestamp } from 'firebase/firestore';
 import { makeDeck, makeQuestion, qSeed } from '../tug/js/gen/index.js';
 import { chromium, OUT, until, step, serve, user } from './e2e-helpers.mjs';
 
@@ -190,11 +190,48 @@ try {
   await page.click('#bCancel');
   assert.equal(await page.locator('#bCancel').innerText(), 'Tap again to cancel');
   assert.equal((await getDoc(doc(t.db, 'games', c2))).exists(), true);
+  const statuses = [];
+  const stop = onSnapshot(doc(t.db, 'games', c2), (s) => { if (s.exists()) statuses.push(s.data().status) });
+  await until('listening', () => statuses.length);
   await page.click('#bCancel');
   await page.waitForSelector('#setup:not([hidden])');
   await until('cancelled game deleted', async () => !(await getDoc(doc(t.db, 'games', c2))).exists());
   assert.equal((await getDocs(collection(t.db, 'games', c2, 'players'))).size, 0);
-  step('cancel game in the lobby (two taps): game and players deleted, back to set up');
+  stop();
+  assert.equal(statuses.at(-1), 'over', 'closed to new players before deleting');
+  step('cancel game in the lobby (two taps): closed, game and players deleted, back to set up');
+
+  // 10. Day-old games are deleted when the teacher screen signs in, even the saved one; fresh ones stay.
+  const seed = async (c, expireAt) => {
+    await setDoc(doc(t.db, 'games', c), {
+      host: t.uid, status: 'playing', order: { A: [s1.uid], B: [] }, turn: { A: s1.uid, B: null }, expireAt,
+    });
+    await setDoc(doc(s1.db, 'games', c, 'players', s1.uid), { nick: 'Old', team: 'A', at: serverTimestamp(), expireAt });
+    await addDoc(collection(s1.db, 'games', c, 'subs'), { uid: s1.uid, team: 'A', qn: 0, text: '1', at: serverTimestamp(), expireAt });
+  };
+  // The rules hide the subs of a deleted game, so count as the emulator's admin.
+  const count = async (path) => {
+    const r = await fetch(`http://127.0.0.1:8080/v1/projects/demo-tug/databases/(default)/documents/${path}`, { headers: { Authorization: 'Bearer owner' } });
+    assert.ok(r.ok, `count ${path}: ${r.status}`);
+    return (await r.json()).documents?.length ?? 0;
+  };
+  const past = Timestamp.fromMillis(Date.now() - 1000);
+  await seed('ZZZA', past); // old
+  await seed('ZZZB', past); // old, and saved as this screen's open game
+  await seed('ZZZC', Timestamp.fromMillis(Date.now() + 3600e3)); // fresh
+  assert.equal(await count('games/ZZZA/subs'), 1);
+  await page.evaluate(() => localStorage.setItem('tug-host-game', 'ZZZB'));
+  await page.reload();
+  await page.waitForSelector('#setup:not([hidden])');
+  for (const c of ['ZZZA', 'ZZZB']) {
+    await until(`${c} deleted`, async () => !(await getDoc(doc(t.db, 'games', c))).exists());
+    assert.equal(await count(`games/${c}/players`), 0);
+    assert.equal(await count(`games/${c}/subs`), 0);
+  }
+  assert.equal((await getDoc(doc(t.db, 'games', 'ZZZC'))).data().status, 'playing');
+  assert.equal(await count('games/ZZZC/players'), 1);
+  assert.equal(await count('games/ZZZC/subs'), 1);
+  step('sign-in: old games with players and subs deleted, fresh game kept');
 
   assert.ok(await msgHidden(), 'no message at the end');
   assert.deepEqual(errors, [], errors.join('\n'));

@@ -29,7 +29,7 @@ Claude will walk you through this.
 5. Paste the web config into `tug/js/firebase-config.js`.
 6. Allow only you to create games: add your user ID (uid, not email) to `isTeacher` in `firestore.rules`. Sign in once on `tug/` to find it under Authentication > Users.
 7. Publish `firestore.rules`.
-8. Automatic cleanup (TTL): add policies on the field `expireAt` for the collection groups `games`, `players` and `subs`. Google only allows this with billing turned on (Blaze plan). On the free plan, skip it and use **Finish** or **Cancel game**.
+8. Optional, paid (Blaze) plan only: automatic cleanup (TTL) on the field `expireAt` for the collection groups `games`, `players` and `subs`. Without it, the teacher screen deletes your day-old games when you sign in.
 9. On a school iPad on school Wi-Fi, open `tug/test.html` to check the connection.
 
 Tests: `npm install`, then `npm test` (unit, Firestore rules and browser tests; needs Java for the Firebase emulators, Playwright and Python 3).

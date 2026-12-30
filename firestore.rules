@@ -1,8 +1,8 @@
 rules_version = '2';
 // Tug of War. "Teacher" = signed in with Google (they host games). "Student" = anonymous.
 // Tests: npm run test:rules
-// Real project set-up (README, "First-time Firebase setup"; TTL needs billing turned on): TTL policies on field expireAt for the collection groups games, players AND subs.
-// Deleting a game does not delete its subcollections, so each doc expires on its own.
+// Deleting a game does not delete its subcollections: the teacher screen deletes subs and players first, then the game.
+// It does this for day-old games at sign-in. TTL on expireAt is optional (README; paid plan only).
 service cloud.firestore {
   match /databases/{database}/documents {
 

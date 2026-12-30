@@ -177,7 +177,7 @@ export function renderClock(game, now) {
 
 // ---------- end ----------
 export function renderEnd(game, ok) {
-  $('winner').textContent = game.winner === 'tie' ? "It's a tie!" : `Team ${game.winner} wins!`;
+  $('winner').textContent = !game.winner ? 'Game closed' : game.winner === 'tie' ? "It's a tie!" : `Team ${game.winner} wins!`;
   $('final').textContent = `Team A ${game.score?.A ?? 0} · Team B ${game.score?.B ?? 0} right answers`;
   $('endHint').textContent = ok ? 'Play again keeps the teams. Finish deletes this game’s data.'
     : 'A team has no players, so Play again goes back to the lobby. Finish deletes this game’s data.';

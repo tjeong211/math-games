@@ -2,7 +2,7 @@
 // memory only, checks every submission and writes the game to Firestore. Drawing is in host-view.js.
 import {
   initFirebase, signInTeacher, signInWithCredential, GoogleAuthProvider,
-  doc, collection, query, orderBy, getDoc, getDocs, setDoc, deleteDoc, onSnapshot,
+  doc, collection, query, where, orderBy, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot,
   runTransaction, writeBatch, serverTimestamp, Timestamp,
 } from './fb.js';
 import { canStart, startGame, applySub, addPlayer, removePlayer, skipTurn, pause, resume, winner } from './game.js';
@@ -97,15 +97,28 @@ $('bSignIn').onclick = async () => {
 };
 
 async function signedIn() {
+  cleanOldGames().catch(console.warn); // in the background
   const saved = localStorage.getItem(SAVED);
   if (saved) {
     try {
       const snap = await getDoc(doc(db, 'games', saved));
-      if (snap.exists() && snap.data().host === auth.currentUser.uid) return openGame(saved);
+      if (snap.exists() && snap.data().host === auth.currentUser.uid && !expired(snap.data())) return openGame(saved);
     } catch (e) { console.warn(e) }
     localStorage.removeItem(SAVED);
   }
   showSetup();
+}
+
+// ---------- old games ----------
+const expired = (g) => g.expireAt?.toMillis() < Date.now();
+
+// The free plan has no automatic deletion (TTL), so day-old games are deleted here.
+// expireAt is checked here, not in the query: that would need a composite index.
+async function cleanOldGames() {
+  const snap = await getDocs(query(collection(db, 'games'), where('host', '==', auth.currentUser.uid)));
+  for (const d of snap.docs) {
+    if (expired(d.data())) await deleteGame(d.id).catch(console.warn); // tried again at the next sign-in
+  }
 }
 
 // ---------- set up ----------
@@ -345,8 +358,8 @@ setInterval(() => {
 }, 500);
 
 // ---------- end ----------
-async function deleteAll(name) {
-  const snap = await getDocs(collection(db, 'games', code, name));
+async function deleteAll(id, name) {
+  const snap = await getDocs(collection(db, 'games', id, name));
   for (let i = 0; i < snap.docs.length; i += 400) {
     const batch = writeBatch(db);
     snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
@@ -354,10 +367,19 @@ async function deleteAll(name) {
   }
 }
 
+// Mark the game over first, so the rules refuse new students and answers while its data is deleted.
+async function deleteGame(id) {
+  const ref = doc(db, 'games', id);
+  await updateDoc(ref, { status: 'over' });
+  await deleteAll(id, 'subs');
+  await deleteAll(id, 'players');
+  await deleteDoc(ref);
+}
+
 $('bAgain').onclick = async () => {
   $('bAgain').disabled = true;
   try {
-    await deleteAll('subs');
+    await deleteAll(code, 'subs');
     const seed = newSeed();
     await mutate((g, now) => {
       if (g.status !== 'over') return null;
@@ -375,9 +397,7 @@ async function finishGame(button) {
   try {
     stops.forEach((stop) => stop());
     stops = [];
-    await deleteAll('subs');
-    await deleteAll('players');
-    await deleteDoc(gameRef());
+    await deleteGame(code);
     closeGame();
     showSetup();
   } catch (e) {

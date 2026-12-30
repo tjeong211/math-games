@@ -72,7 +72,7 @@ function render() {
 
   if (game.status === 'over') {
     reset(); // "Play again" starts at question 0 again, with a new seed
-    return me ? renderEnd(team) : note('This game is over.');
+    return me && game.winner ? renderEnd(team) : note('This game is over.'); // no winner: cancelled
   }
   if (!me) {
     reset();
