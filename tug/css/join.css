@@ -1,0 +1,47 @@
+/* Tug of War student screen (join.html). Builds on tug.css. Big, calm, few words. */
+body{font-size:20px}
+main{max-width:720px;margin:0 auto;padding:0 16px 32px}
+.top{padding:12px 16px 4px;max-width:752px;margin:0 auto}
+.top h1{font-size:28px}
+.me{font-family:Fredoka,Lexend,system-ui,sans-serif;font-weight:600;font-size:20px;padding:4px 14px;border-radius:999px;background:var(--card);border:2px solid var(--t,var(--line));color:var(--t-ink,var(--ink));max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.screen{padding:16px 0 0;max-width:none;box-sizing:border-box}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:26px;padding:24px;box-shadow:var(--wc)}
+.card.center{text-align:center}
+.note{font-size:26px;font-weight:600;text-align:center;padding-top:60px}
+.big{font-size:28px;font-weight:600;line-height:1.35;margin-top:8px}
+.team{font-size:clamp(40px,8vw,60px);color:var(--t-ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* join */
+#fJoin{display:flex;flex-direction:column;gap:10px}
+#fJoin label{font-family:Fredoka,Lexend,system-ui,sans-serif;font-weight:600;font-size:28px;color:var(--blue-ink)}
+#fJoin .hint{font-size:20px}
+input{font:inherit;font-size:30px;min-height:64px;width:100%;padding:6px 18px;border-radius:16px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+input:focus{outline:3px solid var(--blue-ink);outline-offset:2px}
+input::placeholder{color:var(--mute);opacity:1}
+.go{width:100%;margin-top:6px}
+.fb{min-height:1.5em;font-size:24px;font-weight:600;text-align:center}
+.fb.no{color:var(--neg)}
+.fb.ok{color:var(--ta-ink)}
+#turn .fb.ok{font-size:34px}
+
+/* my turn */
+.yt{font-family:Fredoka,Lexend,system-ui,sans-serif;font-weight:600;font-size:22px;color:var(--blue-ink)}
+.qcat{font-size:17px;font-weight:600;color:var(--mute);margin-top:2px}
+.qtext{font-size:clamp(24px,4.2vw,32px);font-weight:600;line-height:1.35;margin:6px 0 4px}
+#qpic{margin:8px 0 0}
+#qpic svg{max-height:34vh;max-width:100%}
+#fAns{margin-top:16px;display:flex;flex-direction:column;gap:12px}
+.keys{display:flex;gap:10px;flex-wrap:wrap}
+.keys button{flex:1 1 60px;min-height:60px;font-size:28px;font-weight:600;background:var(--soft);border:1.5px solid var(--line)}
+.keys button.wide{flex:2 1 120px;font-size:22px}
+.shake{animation:shake .45s ease-in-out}
+@keyframes shake{20%{transform:translateX(-12px)}40%{transform:translateX(10px)}60%{transform:translateX(-7px)}80%{transform:translateX(4px)}}
+
+/* rope */
+.rope.mini{max-width:520px;max-height:none;margin:22px auto 0}
+.rope.mini .cord{stroke-width:9}
+.rope.mini .lab{font-size:22px}
+.tA{--t:var(--ta);--t-ink:var(--ta-ink)}.tB{--t:var(--tb);--t-ink:var(--tb-ink)}
+.winner{margin-top:0}
+.rope.mini .lab.flagA{fill:var(--ta-ink)}.rope.mini .lab.flagB{fill:var(--tb-ink)}

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Math Tug of War</title>
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/pic.css">
+<link rel="stylesheet" href="css/tug.css">
+<link rel="stylesheet" href="css/join.css">
+</head>
+<body data-screen="loading">
+<!-- Student screen. It never loads the questions' answers or the question makers. -->
+<header class="top">
+  <div class="ttl"><div class="pic" id="topPic"></div><h1>Math Tug of War</h1></div>
+  <p class="me" id="me" hidden></p>
+</header>
+
+<main>
+<p class="screen note" id="loading">Loading…</p>
+<p class="screen note" id="note" role="status" hidden></p>
+
+<section class="screen" id="join" hidden>
+  <form id="fJoin" class="card" autocomplete="off">
+    <label for="nick">Nickname or seat number</label>
+    <input id="nick" type="text" maxlength="12" placeholder="Nickname or seat number" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+    <p class="hint">Not your full name.</p>
+    <p class="fb" id="joinFb" role="alert"></p>
+    <button class="go" id="bJoin" type="submit">Join</button>
+  </form>
+</section>
+
+<section class="screen" id="wait" hidden>
+  <div class="card center">
+    <h2 class="team" id="waitTeam"></h2>
+    <p class="big" id="waitMsg">Waiting for the teacher…</p>
+  </div>
+</section>
+
+<section class="screen" id="turn" hidden>
+  <div class="card">
+    <p class="yt">Your turn!</p>
+    <p class="qcat" id="qcat"></p>
+    <p class="qtext" id="qtext"></p>
+    <div class="fig" id="qpic"></div>
+    <form id="fAns" autocomplete="off">
+      <label class="sr" for="ans">Your answer</label>
+      <input id="ans" type="text" inputmode="decimal" maxlength="40" placeholder="Answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+      <div class="keys" role="group" aria-label="Extra keys">
+        <button type="button" data-k="/" aria-label="Fraction bar">/</button>
+        <button type="button" data-k=":" aria-label="Colon">:</button>
+        <button type="button" data-k="$" aria-label="Dollar">$</button>
+        <button type="button" data-k=" R " aria-label="Remainder">R</button>
+        <button type="button" data-k=" " class="wide" aria-label="Space">space</button>
+      </div>
+      <p class="fb" id="fb" role="status"></p>
+      <button class="go" id="bSubmit" type="submit">Submit</button>
+    </form>
+  </div>
+</section>
+
+<section class="screen" id="watch" hidden>
+  <div class="card center">
+    <p class="big" id="watchMsg"></p>
+  </div>
+</section>
+
+<section class="screen" id="end" hidden>
+  <div class="card center">
+    <h2 class="winner" id="endMsg"></h2>
+    <p class="big" id="endSub"></p>
+  </div>
+</section>
+
+<svg class="rope mini" id="rope" viewBox="0 0 400 80" role="img" aria-label="Rope" hidden></svg>
+</main>
+
+<script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/pic.js"></script>
+<script type="module" src="js/join.js"></script>
+</body>
+</html>
