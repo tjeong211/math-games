@@ -1,56 +1,21 @@
 // Student screen (tug/join.html) against the emulators, with the real teacher screen as host.
 // Run with: npm run test:e2e. Port 8771 must be free.
-import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, collection } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, updateDoc } from 'firebase/firestore';
 import { makeDeck, makeQuestion, qSeed } from '../tug/js/gen/index.js';
+import { chromium, root, OUT, until, step, serve, watch as watchPage, user } from './e2e-helpers.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-const root = fileURLToPath(new URL('..', import.meta.url));
 const PORT = 8771;
 const BASE = `http://127.0.0.1:${PORT}/tug/`;
-const OUT = root + 'tests/out/';
-mkdirSync(OUT, { recursive: true });
 const FORBIDDEN = /games\.js|\/gen\/|answers\.js|game\.js|host(-view)?\.js/;
 
-const until = async (what, fn, ms = 15000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((r) => setTimeout(r, 150));
-  }
-};
-const step = (s) => console.log('ok  ' + s);
-
-// The test teacher reads Firestore in Node (same fake Google account as the host page).
-async function teacher() {
-  const app = initializeApp({ projectId: 'demo-tug', apiKey: 'demo-key' }, 'teacher');
-  const auth = getAuth(app), db = getFirestore(app);
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  await signInWithCredential(auth, GoogleAuthProvider.credential('{"sub":"teacher1","email":"t@example.com","email_verified":true}'));
-  return db;
-}
-
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+const server = await serve(PORT);
 let browser, failed = false;
 try {
-  for (let i = 0; ; i++) {
-    try { await fetch(BASE + 'join.html'); break } catch (e) { if (i > 50) throw e; await new Promise((r) => setTimeout(r, 100)) }
-  }
   browser = await chromium.launch();
   const errors = [], requests = [];
-  const watch = (page, who) => {
-    page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
-    page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.includes('github.io')) errors.push(`${who} console: ${m.text()} ${m.location().url}`) });
-  };
+  const watch = (page, who) => watchPage(page, who, errors);
 
   // Teacher screen in its own browser context (its own sign-in).
   const hctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -94,7 +59,7 @@ try {
   await host.waitForSelector('#lobby:not([hidden]) #qr svg');
   const code = (await host.locator('#code').innerText()).trim();
   const link = await host.locator('#link').innerText();
-  const db = await teacher();
+  const { db } = await user(true);
   const G = async () => (await getDoc(doc(db, 'games', code))).data();
 
   // 2. Three students join: A, B, A.
@@ -172,15 +137,24 @@ try {
   assert.equal((await G()).last.A.ok, false);
   await shot(s1, 'tryagain');
   await until('unlocked', () => s1.locator('#bSubmit').isEnabled(), 4000);
-  // A reload during the lock keeps the lock (when the page is back in time to see it).
+  // A reload during the lock keeps the lock. The reloaded page's clock stands 100 ms after the
+  // wrong answer, so this does not depend on how long the reload takes.
+  await s1.addInitScript(() => {
+    const at = Number(sessionStorage.getItem('testNow'));
+    if (at) Date.now = () => at;
+  });
   const prevAt = (await G()).last.A.at;
   await s1.fill('#ans', 'nonsense2');
   await s1.press('#ans', 'Enter');
   const wrongAt = await until('second wrong', async () => { const l = (await G()).last.A; return l.at !== prevAt && l.at });
+  await s1.evaluate((t) => sessionStorage.setItem('testNow', t), wrongAt + 100);
   await s1.reload();
   await onScreen(s1, 'turn');
-  if (Date.now() - wrongAt < 1600) assert.equal(await s1.locator('#bSubmit').isDisabled(), true, 'still locked after reload');
-  else console.log('note: reload took too long to check the lock');
+  assert.equal(await s1.locator('#bSubmit').isDisabled(), true, 'still locked after reload');
+  assert.match(await s1.locator('#fb').innerText(), /Try again/);
+  await s1.evaluate(() => sessionStorage.removeItem('testNow'));
+  await s1.reload(); // real clock again
+  await onScreen(s1, 'turn');
   await until('unlocked after reload', () => s1.locator('#bSubmit').isEnabled(), 4000);
   step('keypad inserts / : $ R and space; wrong answer: "Try again", Submit locked, then unlocked');
 
@@ -294,6 +268,18 @@ try {
   await s1.click('#bSubmit');
   await until('right in new game', async () => (await G()).score.A === 1);
   step('Play again: new question shown, box and feedback cleared, answer counts');
+
+  // 10c. Asleep through "over" and Play again: the iPad only sees a new seed. The old lock goes.
+  await s2.locator('#qtext').waitFor();
+  await until('B can answer', () => s2.locator('#bSubmit').isEnabled());
+  await s2.fill('#ans', 'nonsense');
+  await s2.press('#ans', 'Enter');
+  await until('B locked', async () => /Try again/.test(await s2.locator('#fb').innerText()));
+  assert.equal(await s2.locator('#bSubmit').isDisabled(), true);
+  await updateDoc(doc(db, 'games', code), { seed: gb.seed + 1, last: { A: null, B: null } });
+  await until('lock dropped on a new seed', () => s2.locator('#bSubmit').isEnabled(), 1000);
+  assert.equal(await s2.inputValue('#ans'), '');
+  step('new seed without seeing "over": old lock and feedback dropped');
 
   // 11. No answers on the student page: page source and network requests.
   const studentReqs = requests.filter((u) => u.startsWith(`http://127.0.0.1:${PORT}/`));

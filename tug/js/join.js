@@ -44,7 +44,10 @@ async function boot() {
   document.body.dataset.uid = uid;
   const lost = (e) => { console.warn(e); note('No connection. Check the Wi-Fi. Reload the page.') };
   onSnapshot(doc(db, 'games', code), (snap) => {
+    const oldSeed = game?.seed;
     game = snap.exists() ? snap.data() : null;
+    // A new seed is a new game, even if this iPad slept through "over" and Play again.
+    if (game && oldSeed !== undefined && game.seed !== oldSeed) reset();
     if (game) seenGame = true;
     checkResult();
     render();

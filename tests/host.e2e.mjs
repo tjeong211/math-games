@@ -1,51 +1,16 @@
 // Teacher screen (tug/index.html) against the emulators. Run with: npm run test:e2e. Port 8769 must be free.
 // Fake students and a few test-only changes go through the Firebase SDK in Node.
-import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, signInAnonymously, signInWithCredential, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, collection, setDoc, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { makeDeck, makeQuestion, qSeed } from '../tug/js/gen/index.js';
+import { chromium, OUT, until, step, serve, user } from './e2e-helpers.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-const root = fileURLToPath(new URL('..', import.meta.url));
 const PORT = 8769;
 const URL0 = `http://127.0.0.1:${PORT}/tug/index.html?emu=1&testSignIn=1`;
-const OUT = root + 'tests/out/';
-mkdirSync(OUT, { recursive: true });
 
-// A separate Firebase app per fake user (each has its own sign-in).
-let apps = 0;
-async function user(teacher) {
-  const app = initializeApp({ projectId: 'demo-tug', apiKey: 'demo-key' }, `u${apps++}`);
-  const auth = getAuth(app), db = getFirestore(app);
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  const cred = teacher
-    ? await signInWithCredential(auth, GoogleAuthProvider.credential('{"sub":"teacher1","email":"t@example.com","email_verified":true}'))
-    : await signInAnonymously(auth);
-  return { db, uid: cred.user.uid };
-}
-const until = async (what, fn, ms = 15000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((r) => setTimeout(r, 150));
-  }
-};
-const step = (s) => console.log('ok  ' + s);
-
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+const server = await serve(PORT);
 let browser, failed = false;
 try {
-  for (let i = 0; ; i++) {
-    try { await fetch(URL0); break } catch (e) { if (i > 50) throw e; await new Promise((r) => setTimeout(r, 100)) }
-  }
   browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   await ctx.route('**/*github.io*/**', (r) => r.abort());

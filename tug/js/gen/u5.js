@@ -280,11 +280,12 @@ const B = [
 
   // ---- 5 Word Problems ----
   type('b-ribbons', 5, (r) => {
-    const [c1, c2] = pick(r, [['red', 'blue'], ['green', 'yellow'], ['pink', 'purple']]);
+    // Names, not colours: the bars are drawn in the theme's colours.
+    const [n1, n2] = pick(r, [['Maya', 'Leo'], ['Rosa', 'Omar'], ['Ana', 'Kai']]);
     const a = nz(r, 5, 50);
     const b = nz(r, 5, 50);
-    return Q(`A ${c1} ribbon is ${s(a, 1)} m long. A ${c2} ribbon is ${s(b, 1)} m long. What is their total length?`,
-      num(add(D(a, 1), D(b, 1)), 'm'), { a, b }, bars([[c1, D(a, 1), `${s(a, 1)} m`], [c2, D(b, 1), `${s(b, 1)} m`]]));
+    return Q(`${n1}'s ribbon is ${s(a, 1)} m long. ${n2}'s ribbon is ${s(b, 1)} m long. What is their total length?`,
+      num(add(D(a, 1), D(b, 1)), 'm'), { a, b }, bars([[n1, D(a, 1), `${s(a, 1)} m`], [n2, D(b, 1), `${s(b, 1)} m`]]));
   }, ({ a, b }) => num(place(a + b, 1), 'm')),
   type('b-spend', 5, (r) => {
     const w = int(r, 2, 10);
@@ -306,8 +307,8 @@ const B = [
   type('b-ropes', 5, (r) => {
     const a = nz(r, 15, 60);
     const b = nz(r, 5, a - 5);
-    return Q(`A green rope is ${s(a, 1)} m long. A yellow rope is ${s(b, 1)} m long. How much longer is the green rope?`,
-      num(sub(D(a, 1), D(b, 1)), 'm'), { a, b }, bars([['green', D(a, 1), `${s(a, 1)} m`], ['yellow', D(b, 1), `${s(b, 1)} m`]]));
+    return Q(`Rope A is ${s(a, 1)} m long. Rope B is ${s(b, 1)} m long. How much longer is Rope A?`,
+      num(sub(D(a, 1), D(b, 1)), 'm'), { a, b }, bars([['Rope A', D(a, 1), `${s(a, 1)} m`], ['Rope B', D(b, 1), `${s(b, 1)} m`]]));
   }, ({ a, b }) => num(place(a - b, 1), 'm')),
   type('b-bags', 5, (r) => {
     const [stuff, unit] = pick(r, [['rice', 'kg'], ['flour', 'kg'], ['sand', 'kg'], ['juice', 'L']]);

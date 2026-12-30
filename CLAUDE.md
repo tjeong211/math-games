@@ -7,3 +7,11 @@
 - Check every answer with code before committing. No student names or grades.
 - To add a unit: add a `UNITS` card and `GAMES` entries (one per level) in `data/games.js`, each with a new unique `key`.
 - Look = the Class Hub's. `index.html` loads the Class Hub's live `themes/themes.js` and stickers from https://tjeong211.github.io/class-hub/, so theme changes there show here automatically. `themes/`, `doodles/` and `fonts/` here are backup copies used only when the Class Hub site can't be reached; refresh them from tjeong211/class-hub `site/` now and then. Fredoka headings, Lexend body, cream paper, monthly pastel colours.
+
+## Tug of War (`tug/`)
+
+- Teacher-run: the teacher opens `tug/index.html`; students join on `tug/join.html`. Never link `tug/` from the Class Hub.
+- `tug/join.html` must never load `data/games.js`, `tug/js/gen/`, `tug/js/answers.js` or `tug/js/game.js` (answers stay on the teacher screen).
+- Question makers are in `tug/js/gen/`. Every question type must pass the harness (`tests/gen-harness.mjs`): run `npm test`.
+- Students give nicknames or seat numbers only, never real names.
+- Real Firebase setup: add TTL policies on `expireAt` for the collection groups `games`, `players` and `subs`, and limit game creation in `firestore.rules` to the teacher's uid (uid, not email).
