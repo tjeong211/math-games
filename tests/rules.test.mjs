@@ -5,6 +5,7 @@ import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebas
 import { doc, collection, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 let env;
+const T = '9Uk1l8bPqTWGGXX8so8V4B1b50m1'; // the teacher's uid, as in firestore.rules
 const teacher = uid => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'google.com' } }).firestore();
 const student = uid => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
 const nobody = () => env.unauthenticatedContext().firestore();
@@ -12,7 +13,7 @@ const nobody = () => env.unauthenticatedContext().firestore();
 // One fixed expiry: players and subs must carry the same one as their game.
 const expireAt = Timestamp.fromMillis(Date.now() + 24 * 3600e3);
 const later = Timestamp.fromMillis(expireAt.toMillis() + 1000);
-const game = (over = {}) => ({ host: 'T', status: 'playing', seed: 7, rope: 0, turn: { A: 'S1', B: 'S2' }, expireAt, ...over });
+const game = (over = {}) => ({ host: T, status: 'playing', seed: 7, rope: 0, turn: { A: 'S1', B: 'S2' }, expireAt, ...over });
 const player = (over = {}) => ({ nick: 'Seat 4', team: 'A', at: serverTimestamp(), expireAt, ...over });
 const sub = (over = {}) => ({ uid: 'S1', team: 'A', qn: 0, text: '1.5', at: serverTimestamp(), expireAt, ...over });
 const without = (o, k) => { const c = { ...o }; delete c[k]; return c };
@@ -33,10 +34,10 @@ after(() => env?.cleanup());
 beforeEach(() => env.clearFirestore());
 
 test('teacher (google) can create game with host == own uid', async () => {
-  await assertSucceeds(setDoc(doc(teacher('T'), 'games/ABCD'), game({ status: 'lobby' })));
-  await assertFails(setDoc(doc(teacher('T'), 'games/BCDE'), game({ host: 'someone' })));
-  await assertFails(setDoc(doc(teacher('T'), 'games/abcd'), game()));
-  await assertFails(setDoc(doc(teacher('T'), 'games/ABIO'), game()));
+  await assertSucceeds(setDoc(doc(teacher(T), 'games/ABCD'), game({ status: 'lobby' })));
+  await assertFails(setDoc(doc(teacher(T), 'games/BCDE'), game({ host: 'someone' })));
+  await assertFails(setDoc(doc(teacher(T), 'games/abcd'), game()));
+  await assertFails(setDoc(doc(teacher(T), 'games/ABIO'), game()));
 });
 
 test('anonymous user cannot create game', async () => {
@@ -44,14 +45,31 @@ test('anonymous user cannot create game', async () => {
   await assertFails(setDoc(doc(nobody(), 'games/ABCD'), game()));
 });
 
-test('other teacher cannot update game', async () => {
+test('another Google account and an anonymous user cannot create a game', async () => {
+  await assertFails(setDoc(doc(teacher('T2'), 'games/ABCD'), game({ host: 'T2', status: 'lobby' })));
+  await assertFails(setDoc(doc(student('S1'), 'games/ABCD'), game({ host: 'S1', status: 'lobby' })));
+  await assertFails(setDoc(doc(student(T), 'games/ABCD'), game({ status: 'lobby' }))); // right uid, not Google
+});
+
+test('only the host can change a game, and only the teacher account can be a host', async () => {
+  await setUp({ host: 'T2' });
+  await seed('games/ABCD/subs/x', sub());
+  for (const db of [teacher(T), teacher('T2')]) { // not the host; the host but not the teacher
+    await assertFails(updateDoc(doc(db, 'games/ABCD'), { rope: 5 }));
+    await assertFails(deleteDoc(doc(db, 'games/ABCD')));
+    await assertFails(deleteDoc(doc(db, 'games/ABCD/players/S1')));
+    await assertFails(getDoc(doc(db, 'games/ABCD/subs/x')));
+  }
+});
+
+test('other Google account cannot update game', async () => {
   await setUp();
   await assertFails(updateDoc(doc(teacher('T2'), 'games/ABCD'), { rope: 5 }));
   await assertFails(setDoc(doc(teacher('T2'), 'games/ABCD'), game({ host: 'T2' })));
   await assertFails(deleteDoc(doc(teacher('T2'), 'games/ABCD')));
-  await assertFails(updateDoc(doc(teacher('T'), 'games/ABCD'), { host: 'T2' }));
-  await assertSucceeds(updateDoc(doc(teacher('T'), 'games/ABCD'), { rope: 1 }));
-  await assertSucceeds(deleteDoc(doc(teacher('T'), 'games/ABCD')));
+  await assertFails(updateDoc(doc(teacher(T), 'games/ABCD'), { host: 'T2' }));
+  await assertSucceeds(updateDoc(doc(teacher(T), 'games/ABCD'), { rope: 1 }));
+  await assertSucceeds(deleteDoc(doc(teacher(T), 'games/ABCD')));
 });
 
 test("student can create own player doc only while status == 'lobby' or 'playing'; nick length 1..12", async () => {
@@ -71,10 +89,10 @@ test("student can create own player doc only while status == 'lobby' or 'playing
   await assertFails(mine('N7', without(player(), 'team')));
   await assertFails(updateDoc(doc(student('N1'), 'games/ABCD/players/N1'), { team: 'B' }));
   await assertFails(deleteDoc(doc(student('N1'), 'games/ABCD/players/N1')));
-  await assertSucceeds(updateDoc(doc(teacher('T'), 'games/ABCD/players/N1'), { team: 'B' }));
+  await assertSucceeds(updateDoc(doc(teacher(T), 'games/ABCD/players/N1'), { team: 'B' }));
   await assertFails(updateDoc(doc(teacher('T2'), 'games/ABCD/players/N1'), { team: 'A' }));
   await assertFails(deleteDoc(doc(teacher('T2'), 'games/ABCD/players/N1')));
-  await assertSucceeds(deleteDoc(doc(teacher('T'), 'games/ABCD/players/N1')));
+  await assertSucceeds(deleteDoc(doc(teacher(T), 'games/ABCD/players/N1')));
 });
 
 test('student cannot create player doc for another uid', async () => {
@@ -117,7 +135,7 @@ test('student cannot update or delete subs or game', async () => {
 test('host can set seen on a sub; host cannot change other sub fields', async () => {
   await setUp();
   await seed('games/ABCD/subs/x', sub());
-  const h = teacher('T'), x = () => doc(h, 'games/ABCD/subs/x');
+  const h = teacher(T), x = () => doc(h, 'games/ABCD/subs/x');
   await assertFails(updateDoc(x(), { text: '2' }));
   await assertFails(updateDoc(x(), { seen: true, qn: 1 }));
   await assertFails(updateDoc(x(), { seen: false }));
@@ -143,7 +161,7 @@ test('anyone signed in can read game and players; only host can read subs', asyn
   }
   await assertFails(getDoc(doc(nobody(), 'games/ABCD')));
   await assertFails(getDocs(collection(nobody(), 'games/ABCD/players')));
-  const h = teacher('T');
+  const h = teacher(T);
   await assertSucceeds(getDocs(collection(h, 'games/ABCD/subs')));
   await assertSucceeds(deleteDoc(doc(h, 'games/ABCD/subs/x'))); // "Finish" cleans up
 });
@@ -151,7 +169,7 @@ test('anyone signed in can read game and players; only host can read subs', asyn
 test('user can write pings/{own uid} only', async () => {
   await assertSucceeds(setDoc(doc(student('S1'), 'pings/S1'), { at: serverTimestamp() }));
   await assertSucceeds(getDoc(doc(student('S1'), 'pings/S1')));
-  await assertSucceeds(setDoc(doc(teacher('T'), 'pings/T'), { at: 1 }));
+  await assertSucceeds(setDoc(doc(teacher(T), `pings/${T}`), { at: 1 }));
   await assertFails(setDoc(doc(student('S1'), 'pings/S2'), { at: 1 }));
   await assertFails(getDoc(doc(student('S2'), 'pings/S1')));
   await assertFails(setDoc(doc(student('S1'), 'pings/S1'), { at: 1, junk: 'x' }));
@@ -159,7 +177,7 @@ test('user can write pings/{own uid} only', async () => {
 });
 
 test('game, player and sub creates need expireAt; player and sub must match the game', async () => {
-  const g = doc(teacher('T'), 'games/BCDE');
+  const g = doc(teacher(T), 'games/BCDE');
   await assertFails(setDoc(g, without(game(), 'expireAt')));
   await assertFails(setDoc(g, game({ expireAt: Date.now() })));
   await assertSucceeds(setDoc(g, game()));

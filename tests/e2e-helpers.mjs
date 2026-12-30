@@ -23,8 +23,23 @@ export const until = async (what, fn, ms = 15000) => {
 };
 export const step = (s) => console.log('ok  ' + s);
 
-// A static server for the repo; resolves once it answers.
+// The rules let only this uid host. Create it in the Auth emulator, tied to the fake Google account "teacher1".
+const TEACHER_UID = '9Uk1l8bPqTWGGXX8so8V4B1b50m1';
+async function createTeacher() {
+  const r = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-tug/accounts:batchCreate', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ users: [{ localId: TEACHER_UID, email: 't@example.com', emailVerified: true,
+      providerUserInfo: [{ providerId: 'google.com', rawId: 'teacher1', email: 't@example.com' }] }] }),
+  });
+  if (!r.ok) throw new Error(`teacher account: ${r.status} ${await r.text()}`);
+  const { uid } = await user(true);
+  if (uid !== TEACHER_UID) throw new Error(`teacher signed in as ${uid}`);
+}
+
+// The shared setup: the teacher account, then a static server for the repo; resolves once it answers.
 export async function serve(port) {
+  await createTeacher();
   const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
   for (let i = 0; ; i++) {
     try { await fetch(`http://127.0.0.1:${port}/tug/join.html`); return server } catch (e) {

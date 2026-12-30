@@ -39,7 +39,7 @@ Claude will walk you through this.
 3. In **Authentication**, turn on **Anonymous** and **Google** sign-in.
 4. Add `tjeong211.github.io` as an authorized domain.
 5. Paste the web config into `tug/js/firebase-config.js`.
-6. Allow only you to create games: add your user ID (uid, not email) to `isTeacher` in `firestore.rules`. Sign in once on `tug/` to find it under Authentication > Users.
+6. Done: only your account can create games. Your user ID (uid, not email) is in `isTeacher` in `firestore.rules`. To change teacher, replace that uid (find it under Authentication > Users) and publish the rules again in the console.
 7. Publish `firestore.rules`.
 8. Optional, paid (Blaze) plan only: automatic cleanup (TTL) on the field `expireAt` for the collection groups `games`, `players` and `subs`. Without it, the teacher screen deletes your day-old games when you sign in.
 9. On a school iPad on school Wi-Fi, open `tug/test.html` to check the connection.

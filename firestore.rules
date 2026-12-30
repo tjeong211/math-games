@@ -7,8 +7,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
-    // TODO at real setup: isTeacher() must also check request.auth.uid == '<teacher uid>' (see README).
-    function isTeacher() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    // Only the teacher's account may host games. To change teacher, change this uid.
+    function isTeacher() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com' && request.auth.uid == '9Uk1l8bPqTWGGXX8so8V4B1b50m1'; }
     function gameData(code) { return get(/databases/$(database)/documents/games/$(code)).data; }
     function isHost(code) { return isTeacher() && gameData(code).host == request.auth.uid; }
 

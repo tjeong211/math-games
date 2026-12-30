@@ -14,5 +14,6 @@
 - Teacher-run: the teacher opens `tug/index.html`; students join on `tug/join.html`. Never link `tug/` from the Class Hub.
 - `tug/join.html` must never load `data/games.js`, `tug/js/gen/`, `tug/js/answers.js` or `tug/js/game.js` (answers stay on the teacher screen).
 - Question makers are in `tug/js/gen/`. Every question type must pass the harness (`tests/gen-harness.mjs`): run `npm test`.
+- `firestore.rules` holds the teacher's uid; the rules published in the Firebase console must match the file.
 - Students give nicknames or seat numbers only, never real names.
 - Real Firebase setup: follow "First-time Firebase setup" in README.md (includes limiting game creation in `firestore.rules` to the teacher's uid, not email). The free plan has no TTL, so the teacher screen deletes day-old games at sign-in; TTL on `expireAt` is optional (paid plan only).
