@@ -183,38 +183,6 @@ export function renderEnd(game, ok) {
     : 'A team has no players, so Play again goes back to the lobby. Finish deletes this game’s data.';
 }
 
-// ---------- team B colour from the month's palette ----------
-const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const toHex = (a) => '#' + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
-const mix = (a, b, t) => toHex(hex(a).map((v, i) => v * (1 - t) + hex(b)[i] * t));
-const lum = (h) => hex(h).map((v) => v / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
-const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) };
-const readable = (c, to, bg) => { for (let t = 0; t <= 1; t += 0.03) { const k = mix(c, to, t); if (ratio(k, bg) >= 4.6) return k } return to };
-function hue(h) {
-  const [r, g, b] = hex(h).map((v) => v / 255), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
-  if (!d) return null;
-  const x = mx === r ? (g - b) / d : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return (x * 60 + 360) % 360;
-}
-function fromHue(h) { // a calm mid colour of that hue
-  const f = (n) => { const k = (n + h / 30) % 12; return 0.36 - 0.18 * Math.max(-1, Math.min(k - 3, 9 - k, 1)) };
-  return toHex([f(0), f(8), f(4)].map((v) => v * 255));
-}
-
-export function teamColours() {
-  const c = typeof THEMES !== 'undefined' && THEMES[new Date().getMonth() + 1]?.colors;
-  if (!Array.isArray(c) || c.length !== 6 || !c.every((h) => /^#[0-9a-f]{6}$/i.test(h))) return;
-  const h1 = hue(c[0]);
-  if (h1 === null) return;
-  const dist = (h) => (h === null ? 0 : Math.min(Math.abs(h - h1), 360 - Math.abs(h - h1)));
-  const best = c.slice(1).reduce((a, b) => (dist(hue(b)) > dist(hue(a)) ? b : a));
-  const base = dist(hue(best)) >= 70 ? best : fromHue((h1 + 160) % 360);
-  const tb = readable(base, '#000000', '#ffffff');
-  const r = document.documentElement.style;
-  r.setProperty('--tb', tb);
-  r.setProperty('--tb-ink', `light-dark(${readable(base, '#000000', '#fdf9f2')}, ${readable(base, '#ffffff', '#28201e')})`);
-}
-
 function el(tag, cls = '', text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;

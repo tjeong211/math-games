@@ -70,7 +70,7 @@ const blank = () => ({
 
 // ---------- sign in ----------
 async function boot() {
-  view.teamColours();
+  window.teamColours();
   try {
     ({ db, auth } = initFirebase({ emulator: EMU }));
   } catch (e) {
@@ -87,7 +87,9 @@ async function boot() {
 $('bSignIn').onclick = async () => {
   msg('');
   try {
-    if (EMU && params.get('testSignIn') === '1') { // emulator tests only: a fake Google account
+    // Test-only sign-in (a fake Google account). It needs EMU and testSignIn=1, and EMU points the page at the
+    // local emulator, which alone accepts this fake credential, so it can't be used on the real site.
+    if (EMU && params.get('testSignIn') === '1') {
       await signInWithCredential(auth, GoogleAuthProvider.credential('{"sub":"teacher1","email":"t@example.com","email_verified":true}'));
     } else await signInTeacher();
     await signedIn();
@@ -307,25 +309,27 @@ $('bPause').onclick = () => mutate((g, now) => pause(g, now) || resume(g, now)).
 $('bSkipA').onclick = () => mutate((g) => skipTurn(g, 'A')).catch(report);
 $('bSkipB').onclick = () => mutate((g) => skipTurn(g, 'B')).catch(report);
 
-// Tap twice, so a stray tap does not end the game.
-let armed = null;
-$('bEnd').onclick = () => {
-  const b = $('bEnd');
-  if (!armed) {
-    b.textContent = 'Tap again to end';
+// Tap twice, so a stray tap does not end or cancel a game.
+function twoTap(id, again, action) {
+  const b = $(id), label = b.textContent;
+  let armed = null;
+  const disarm = () => {
+    clearTimeout(armed);
+    armed = null;
+    b.textContent = label;
+    b.classList.remove('armed');
+  };
+  b.onclick = () => {
+    if (armed) { disarm(); return action() }
+    b.textContent = again;
     b.classList.add('armed');
     armed = setTimeout(disarm, 3000);
-    return;
-  }
-  disarm();
-  mutate((g) => (['playing', 'paused'].includes(g.status) ? { status: 'over', winner: leader(g.rope) } : null)).catch(report);
-};
-function disarm() {
-  clearTimeout(armed);
-  armed = null;
-  $('bEnd').textContent = 'End game';
-  $('bEnd').classList.remove('armed');
+  };
 }
+
+twoTap('bEnd', 'Tap again to end', () => {
+  mutate((g) => (['playing', 'paused'].includes(g.status) ? { status: 'over', winner: leader(g.rope) } : null)).catch(report);
+});
 
 // The clock. The host also ends the game when the time is up (a margin win comes from applySub).
 let ending = false;
@@ -364,8 +368,9 @@ $('bAgain').onclick = async () => {
   } catch (e) { report(e) } finally { $('bAgain').disabled = false }
 };
 
-$('bFinish').onclick = async () => {
-  $('bFinish').disabled = true;
+// Delete the game's data and go back to set up. Used by Finish (end screen) and Cancel game (lobby).
+async function finishGame(button) {
+  button.disabled = true;
   finishing = true;
   try {
     stops.forEach((stop) => stop());
@@ -380,7 +385,9 @@ $('bFinish').onclick = async () => {
     const c = code; // listen again, so the screen keeps working
     closeGame();
     openGame(c);
-  } finally { $('bFinish').disabled = false }
-};
+  } finally { button.disabled = false }
+}
+$('bFinish').onclick = () => finishGame($('bFinish'));
+twoTap('bCancel', 'Tap again to cancel', () => finishGame($('bCancel')));
 
 boot().catch(report);

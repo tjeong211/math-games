@@ -14,6 +14,24 @@ Two teams, one rope; every student answers on their own iPad.
 1. Open `tug/` on the teacher computer and sign in with Google.
 2. Pick the unit, level, win margin and time, then **Create game**.
 3. Students scan the QR code and type a nickname or seat number. Press **Start** when both teams have players.
-4. Press **Finish** at the end to delete the game's data.
+4. Press **Finish** at the end to delete the game's data. In the lobby, **Cancel game** does the same.
+
+Anonymous student sign-ins pile up in Firebase Authentication, and `tug/test.html` leaves `pings/` entries that are never deleted. Neither holds personal data.
+
+### First-time Firebase setup (once)
+
+Claude will walk you through this.
+
+1. At console.firebase.google.com, sign in with your personal Google account and create a project (free Spark plan).
+2. Turn on **Cloud Firestore**.
+3. In **Authentication**, turn on **Anonymous** and **Google** sign-in.
+4. Add `tjeong211.github.io` as an authorized domain.
+5. Paste the web config into `tug/js/firebase-config.js`.
+6. Allow only you to create games: add your user ID (uid, not email) to `isTeacher` in `firestore.rules`. Sign in once on `tug/` to find it under Authentication > Users.
+7. Publish `firestore.rules`.
+8. Automatic cleanup (TTL): add policies on the field `expireAt` for the collection groups `games`, `players` and `subs`. Google only allows this with billing turned on (Blaze plan). On the free plan, skip it and use **Finish** or **Cancel game**.
+9. On a school iPad on school Wi-Fi, open `tug/test.html` to check the connection.
 
 Tests: `npm install`, then `npm test` (unit, Firestore rules and browser tests; needs Java for the Firebase emulators, Playwright and Python 3).
+
+After changing the shared look files (`js/`, `css/`), run `node tests/jeopardy-same.mjs before` on `main`, then `node tests/jeopardy-same.mjs` on your branch.

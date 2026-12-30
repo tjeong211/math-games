@@ -78,7 +78,7 @@ try {
   await onScreen(s1, 'wait');
   await until('s1 on Team A', async () => /Team A/.test(await s1.locator('#wait').innerText()));
   const s2 = await ipad('s2'), s3 = await ipad('s3');
-  for (const [p, n] of [[s2, '<b>Rosa</b>'], [s3, 'Seat 9']]) {
+  for (const [p, n] of [[s2, '<b>Owl</b>'], [s3, 'Seat 9']]) {
     await p.goto(link);
     await onScreen(p, 'join');
     await p.fill('#nick', n);

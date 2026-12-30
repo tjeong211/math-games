@@ -14,4 +14,4 @@
 - `tug/join.html` must never load `data/games.js`, `tug/js/gen/`, `tug/js/answers.js` or `tug/js/game.js` (answers stay on the teacher screen).
 - Question makers are in `tug/js/gen/`. Every question type must pass the harness (`tests/gen-harness.mjs`): run `npm test`.
 - Students give nicknames or seat numbers only, never real names.
-- Real Firebase setup: add TTL policies on `expireAt` for the collection groups `games`, `players` and `subs`, and limit game creation in `firestore.rules` to the teacher's uid (uid, not email).
+- Real Firebase setup: follow "First-time Firebase setup" in README.md (includes TTL on `expireAt` for `games`, `players`, `subs`, which needs billing, and limiting game creation in `firestore.rules` to the teacher's uid, not email).

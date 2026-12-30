@@ -53,10 +53,10 @@ try {
   const join = (s, nick) => setDoc(doc(s.db, 'games', code, 'players', s.uid), { nick, team: 'A', at: serverTimestamp(), expireAt: g0.expireAt });
   await join(s1, ' Seat 4 ');
   await until('first player in A', () => page.locator('#teamA .nick').count());
-  await join(s2, '<b>Rosa</b>');
+  await join(s2, '<b>Owl</b>');
   await until('second player in B', () => page.locator('#teamB .nick').count());
   assert.deepEqual(await page.locator('#teamA .nick').allInnerTexts(), ['Seat 4']);
-  assert.deepEqual(await page.locator('#teamB .nick').allInnerTexts(), ['<b>Rosa</b>']);
+  assert.deepEqual(await page.locator('#teamB .nick').allInnerTexts(), ['<b>Owl</b>']);
   assert.equal(await page.locator('#teamB b').count(), 0, 'nickname must not become HTML');
   await until('Start enabled', () => page.locator('#bStart').isEnabled());
   const p2 = await until('player 2 team rewritten', async () => {
@@ -179,6 +179,22 @@ try {
   await until('game deleted', async () => !(await getDoc(doc(t.db, 'games', code))).exists());
   assert.equal((await getDocs(collection(t.db, 'games', code, 'players'))).size, 0);
   step('end game and finish: game and players deleted, back to set up');
+
+  // 9. Cancel game in the lobby: one tap only arms it, the second deletes the game.
+  await page.click('#bCreate');
+  await page.waitForSelector('#lobby:not([hidden])');
+  const c2 = (await page.locator('#code').innerText()).trim();
+  const g9 = (await getDoc(doc(t.db, 'games', c2))).data();
+  await setDoc(doc(s1.db, 'games', c2, 'players', s1.uid), { nick: 'Tiger', team: 'A', at: serverTimestamp(), expireAt: g9.expireAt });
+  await until('player listed', () => page.locator('#teamA .nick').count());
+  await page.click('#bCancel');
+  assert.equal(await page.locator('#bCancel').innerText(), 'Tap again to cancel');
+  assert.equal((await getDoc(doc(t.db, 'games', c2))).exists(), true);
+  await page.click('#bCancel');
+  await page.waitForSelector('#setup:not([hidden])');
+  await until('cancelled game deleted', async () => !(await getDoc(doc(t.db, 'games', c2))).exists());
+  assert.equal((await getDocs(collection(t.db, 'games', c2, 'players'))).size, 0);
+  step('cancel game in the lobby (two taps): game and players deleted, back to set up');
 
   assert.ok(await msgHidden(), 'no message at the end');
   assert.deepEqual(errors, [], errors.join('\n'));
