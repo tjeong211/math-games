@@ -1,5 +1,5 @@
 {
-  "name": "math-jeopardy",
+  "name": "math-games",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "test:unit": "node --test tests/answers.test.mjs tests/gen-framework.test.mjs tests/gen-u5.test.mjs tests/game.test.mjs",
     "test:rules": "firebase emulators:exec --project demo-tug --only firestore \"node --test tests/rules.test.mjs\"",
     "test:page": "firebase emulators:exec --project demo-tug --only firestore,auth \"node tests/test-page.mjs\"",
-    "test:e2e": "firebase emulators:exec --project demo-tug --only firestore,auth \"node tests/host.e2e.mjs && node tests/join.e2e.mjs && node tests/full-game.e2e.mjs\""
+    "test:e2e": "firebase emulators:exec --project demo-tug --only firestore,auth \"node tests/host.e2e.mjs && node tests/join.e2e.mjs && node tests/full-game.e2e.mjs && node tests/home.e2e.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

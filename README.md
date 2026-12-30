@@ -1,11 +1,23 @@
-# Math 6 Jeopardy
+# Mr. Jeong's Math Playground
 
-Classroom review games for Mr. Jeong's 6th grade math. Pick a unit and a level (Beginner, Intermediate or Expert) on the start screen, then play on the projector.
+Classroom review games for Mr. Jeong's 6th grade math: https://tjeong211.github.io/math-games/
 
-- `index.html` — the game screen (start menu, board, team scores, timer, Final Jeopardy).
-- `data/games.js` — all the questions. Add a unit here; the screen does not need to change.
+The home page (`index.html`) lists the games:
+
+| Game | Folder | Address |
+| --- | --- | --- |
+| Jeopardy | `jeopardy/` | https://tjeong211.github.io/math-games/jeopardy/ |
+| Tug of War | `tug/` | https://tjeong211.github.io/math-games/tug/ |
+| Escape Room | (coming soon) | |
 
 Teacher use only: the questions and answers are in this repository.
+
+## Jeopardy
+
+Pick a unit and a level (Beginner, Intermediate or Expert) on the start screen, then play on the projector.
+
+- `jeopardy/index.html` — the game screen (start menu, board, team scores, timer, Final Jeopardy).
+- `data/games.js` — all the questions. Add a unit here; the screen does not need to change.
 
 ## Math Tug of War
 

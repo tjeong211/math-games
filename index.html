@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr. Jeong's Math Playground</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/fonts.css">
+<style>
+/* Same look as the Class Hub and the games. Colours are set by applyTheme() in js/theme.js; these are December's fallbacks.
+   --tb / --tb-ink (the second team colour) come from teamColours(). */
+:root{color-scheme:light dark;--bg:light-dark(#FBF5EA,#1d1817);--card:light-dark(#fdf9f2,#28201e);--soft:light-dark(#DDE8D6,#2a2120);--wash:light-dark(#A3C29A,#35292a);--line:light-dark(#efb8a6,#4a2f2e);--ink:light-dark(#2e2822,#f3ede4);--mute:light-dark(#5f574e,#c4b9ac);--blue:#B5242C;--blue-ink:light-dark(#a3212a,#f3a8a3);--neg:light-dark(#b3261e,#ff9b8f);--wc:0 12px 24px -16px #00000040,0 3px 0 -1px #0000001a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{--tb:#2f6b5e;--tb-ink:light-dark(#2f6b5e,#9fd4c4)}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .24 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23p)'/%3E%3C/svg%3E")}
+body{margin:0;color:var(--ink);font:17px/1.55 Lexend,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3,.tag{font-family:Fredoka,Lexend,system-ui,sans-serif;font-weight:600;margin:0;line-height:1.08}
+:focus-visible{outline:3px solid var(--blue-ink);outline-offset:3px}
+.hero{background:var(--soft);position:relative;overflow:hidden;padding:clamp(28px,5vw,60px) max(5vw,16px)}
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(460px 300px at 86% 40%,var(--blob1,transparent),transparent 72%),radial-gradient(340px 220px at 2% 100%,var(--blob2,transparent),transparent 70%)}
+.in{position:relative;max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:24px}
+.txt{flex:1}
+.hero h1{color:var(--blue-ink);font-size:clamp(38px,6.4vw,64px)}
+.hero p{margin:10px 0 0;font-size:19px;max-width:34em}
+.pic{flex:none;transform:rotate(6deg)}.stk{display:block;height:clamp(90px,14vw,170px);width:auto}
+main{max-width:1100px;margin:0 auto;padding:clamp(24px,3.5vw,40px) max(5vw,16px) 56px;box-sizing:content-box}
+main h2{font-size:26px;color:var(--blue-ink);margin-bottom:14px}
+.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px}
+.game{display:flex;flex-direction:column;background:var(--card);border:1.5px solid var(--line);border-radius:24px;box-shadow:var(--wc);overflow:hidden;text-decoration:none;color:inherit;transition:transform .15s}
+a.game:hover{transform:translateY(-3px)}
+.art{background:var(--wash);aspect-ratio:16/9;display:grid;place-items:center;padding:14px}
+.art svg{width:100%;height:100%}
+.body{padding:16px 20px 20px;display:flex;flex-direction:column;gap:6px;flex:1}
+.game h3{font-size:30px;color:var(--blue-ink)}
+.who{font-weight:600;font-size:15px;color:var(--tb-ink)}
+.game p{margin:0;font-size:16px}
+.go{margin-top:auto;align-self:flex-start;background:var(--blue);color:#fff;font:600 20px Fredoka,Lexend,sans-serif;padding:8px 26px;min-height:48px;border-radius:16px;display:inline-flex;align-items:center;margin-top:12px;box-shadow:0 4px 0 color-mix(in srgb,var(--blue) 55%,#000)}
+/* card drawings, coloured by the month's theme */
+.art rect.frame{fill:var(--soft);stroke:var(--line);stroke-width:3}
+.art .head{fill:var(--blue)}
+.art .tile{fill:var(--card);stroke:var(--line);stroke-width:2}.art .tile.used{fill:none;stroke-dasharray:4 4}
+.art text{font:600 18px Fredoka,Lexend,sans-serif;text-anchor:middle}
+.art .pts{fill:var(--blue-ink)}
+.art .mid{stroke:var(--ink);stroke-width:3;stroke-dasharray:6 6;opacity:.5}
+.art .a{fill:light-dark(var(--blue),var(--blue-ink))}.art .b{fill:light-dark(var(--tb),var(--tb-ink))}
+.art .team{font-size:22px}
+.art .team.a{fill:color-mix(in srgb,var(--blue-ink) 85%,var(--ink))}.art .team.b{fill:color-mix(in srgb,var(--tb-ink) 65%,var(--ink))}
+.art .door{fill:var(--mute)}.art .panel{fill:color-mix(in srgb,var(--mute) 70%,var(--card))}
+.art .shackle{fill:none;stroke:var(--ink);stroke-width:8}.art .lock{fill:color-mix(in srgb,var(--blue) 60%,var(--card))}
+.art .key{fill:var(--ink)}
+.art .sum{fill:var(--ink);font-size:20px}
+.soon{opacity:.72}.soon .art{filter:saturate(.5)}
+.soon .go{background:transparent;color:var(--mute);box-shadow:none;border:1.5px dashed var(--line)}
+.note{margin-top:28px;font-size:15px;color:var(--mute)}
+@media(max-width:560px){.pic{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="in">
+ <div class="txt"><h1>Mr. Jeong's Math Playground</h1><p>Math review games for 6th grade. Pick a game to get started.</p></div>
+ <div class="pic" id="heroPic"></div>
+</div></header>
+<main>
+ <h2>Pick a game</h2>
+ <div class="games">
+  <a class="game" href="jeopardy/">
+   <div class="art"><svg viewBox="0 0 320 180" aria-hidden="true">
+    <rect class="frame" x="4" y="4" width="312" height="172" rx="16"/>
+    <rect class="head" x="16" y="16" width="66" height="26" rx="6"/><rect class="head" x="90" y="16" width="66" height="26" rx="6"/><rect class="head" x="164" y="16" width="66" height="26" rx="6"/><rect class="head" x="238" y="16" width="66" height="26" rx="6"/>
+    <rect class="tile" x="16" y="50" width="66" height="34" rx="6"/><rect class="tile" x="90" y="50" width="66" height="34" rx="6"/><rect class="tile used" x="164" y="50" width="66" height="34" rx="6"/><rect class="tile" x="238" y="50" width="66" height="34" rx="6"/><rect class="tile" x="16" y="92" width="66" height="34" rx="6"/><rect class="tile used" x="90" y="92" width="66" height="34" rx="6"/><rect class="tile" x="164" y="92" width="66" height="34" rx="6"/><rect class="tile" x="238" y="92" width="66" height="34" rx="6"/><rect class="tile" x="16" y="134" width="66" height="34" rx="6"/><rect class="tile" x="90" y="134" width="66" height="34" rx="6"/><rect class="tile" x="164" y="134" width="66" height="34" rx="6"/><rect class="tile used" x="238" y="134" width="66" height="34" rx="6"/>
+    <text class="pts" x="49" y="74">100</text><text class="pts" x="123" y="74">100</text><text class="pts" x="271" y="74">100</text><text class="pts" x="49" y="116">200</text><text class="pts" x="197" y="116">200</text><text class="pts" x="271" y="116">200</text><text class="pts" x="49" y="158">300</text><text class="pts" x="123" y="158">300</text><text class="pts" x="197" y="158">300</text></svg></div>
+   <div class="body"><span class="who">Whole class · on the board</span><h3>Jeopardy</h3>
+    <p>Units 1–5, three levels. Teams pick a tile, answer, and score points.</p><span class="go">Play</span></div>
+  </a>
+  <a class="game" href="tug/">
+   <div class="art"><svg viewBox="0 0 320 180" aria-hidden="true">
+    <line class="mid" x1="160" y1="30" x2="160" y2="150"/>
+    <path d="M20 96 Q90 88 160 94 T300 92" fill="none" stroke="#8a6636" stroke-width="9" stroke-linecap="round"/>
+    <path d="M20 96 Q90 88 160 94 T300 92" fill="none" stroke="#c99466" stroke-width="3" stroke-dasharray="7 9"/>
+    <rect class="a" x="132" y="78" width="12" height="34" rx="4"/>
+    <g class="a"><circle cx="46" cy="60" r="13"/><rect x="34" y="74" width="24" height="44" rx="10"/><circle cx="88" cy="60" r="13"/><rect x="76" y="74" width="24" height="44" rx="10"/></g>
+    <g class="b"><circle cx="232" cy="60" r="13"/><rect x="220" y="74" width="24" height="44" rx="10"/><circle cx="274" cy="60" r="13"/><rect x="262" y="74" width="24" height="44" rx="10"/></g>
+    <text class="team a" x="67" y="150">Team A</text><text class="team b" x="253" y="150">Team B</text>
+   </svg></div>
+   <div class="body"><span class="who">Two teams · students on iPads</span><h3>Tug of War</h3>
+    <p>Students scan a QR code and join a team. Each right answer pulls the rope. Unit 5 for now.</p><span class="go">Play</span></div>
+  </a>
+  <div class="game soon">
+   <div class="art"><svg viewBox="0 0 320 180" aria-hidden="true">
+    <rect class="door" x="96" y="16" width="128" height="160" rx="10"/><rect class="panel" x="108" y="28" width="104" height="148" rx="6"/>
+    <path class="shackle" d="M140 92 v-16 a20 20 0 0 1 40 0 v16"/>
+    <rect class="lock" x="128" y="90" width="64" height="50" rx="10"/>
+    <circle class="key" cx="160" cy="110" r="7"/><rect class="key" x="157" y="112" width="6" height="16" rx="3"/>
+    <text class="sum" x="52" y="70">3 × 4</text><text class="sum" x="268" y="70">? + 7</text><text class="sum" x="52" y="130">½</text><text class="sum" x="268" y="130">%</text>
+   </svg></div>
+   <div class="body"><span class="who">Small groups</span><h3>Escape Room</h3>
+    <p>Solve math puzzles to unlock the next room.</p><span class="go">Coming soon</span></div>
+  </div>
+ </div>
+ <p class="note">Teacher-only site. Don't link it from the Class Hub, because the answers are in the games.</p>
+</main>
+<script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>
+<script src="js/theme.js"></script>
+<script>teamColours()</script>
+</body>
+</html>
