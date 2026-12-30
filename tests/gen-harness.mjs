@@ -27,6 +27,14 @@ function polyArea(pic) {
   return { area, slack: perimeter * 0.001 + 1e-9 }; // coordinates are rounded to 3 places
 }
 
+// Does this writing show the answer, as the whole label or as one of the numbers in it?
+function givesAway(label, answer) {
+  if (label.includes(answer.show) && answer.kind !== 'num') return true;
+  if (label === answer.show || isCorrect(label, answer)) return true;
+  const numbers = label.replace(/\^\d/g, '').match(/\d+ \d+\/\d+|\d+\/\d+|\d+(?:,\d{3})*(?:\.\d+)?|\.\d+/g);
+  return (numbers || []).some((n) => isCorrect(n, answer));
+}
+
 // Every piece of writing in a picture.
 function labels(s) {
   const out = {
@@ -45,8 +53,14 @@ function labels(s) {
 
 export function checkPic(pic, where = 'pic') {
   assert.deepEqual(JSON.parse(JSON.stringify(pic)), pic, `${where}: picture is not plain JSON`);
-  const html = renderPic(pic);
-  assert.ok(typeof html === 'string' && html.length > 0, `${where}: picture draws nothing`);
+  let html;
+  try {
+    html = renderPic(pic);
+  } catch (e) {
+    assert.fail(`${where}: picture fails to draw: ${e.message}`);
+  }
+  assert.ok(typeof html === 'string' && html.length > 0, `${where}: picture fails to draw (empty)`);
+  for (const label of labels(pic)) assert.doesNotMatch(label, /\d\.\d{4}/, `${where}: long decimal in label "${label}"`);
   assert.doesNotMatch(html, /NaN|undefined|Infinity/, `${where}: broken picture`);
   if (pic.areaCheck !== undefined) {
     const { area, slack } = polyArea(pic);
@@ -64,10 +78,10 @@ export function checkType(type, level, runs = 2000) {
     const second = type.check(p);
     assert.ok(answersEqual(answer, second), `${where}: check() disagrees: ${JSON.stringify(answer.v)} vs ${JSON.stringify(second.v)}`);
     assert.ok(isCorrect(answer.show, answer), `${where}: show "${answer.show}" is not accepted`);
-    assert.doesNotMatch(answer.show, /\.\d{4}/, `${where}: more than 3 decimal places`);
     if (answer.kind === 'num' && !answer.show.includes('/')) {
       assert.notEqual(toDecimal(answer.v, 3), null, `${where}: answer needs more than 3 decimal places`);
     }
+    assert.doesNotMatch(answer.show, /\.\d{4}/, `${where}: show has more than 3 decimal places`);
     if (level === 'b') {
       for (const m of text.match(/\d+(?:,\d{3})*(?:\.\d+)?/g) || []) {
         assert.ok(Number(m.replaceAll(',', '')) <= 1000, `${where}: ${m} is over 1000`);
@@ -77,7 +91,7 @@ export function checkType(type, level, runs = 2000) {
     if (pic === null) continue;
     checkPic(pic, where);
     for (const label of labels(pic)) {
-      assert.ok(label !== answer.show && !isCorrect(label, answer), `${where}: picture label "${label}" gives the answer away`);
+      assert.ok(!givesAway(label, answer), `${where}: picture label "${label}" gives the answer away`);
     }
   }
 }

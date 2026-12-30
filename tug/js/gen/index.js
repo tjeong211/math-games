@@ -36,7 +36,11 @@ export function makeDeck(unit, level, seed) {
   const r = rng(seed);
   const byCat = [0, 1, 2, 3, 4, 5].map((cat) => typesFor(unit, level).filter((t) => t.cat === cat));
   const deck = roundRobin(r, byCat);
-  while (deck.length < DECK_LENGTH) deck.push(...roundRobin(r, byCat.map((list) => shuffle(r, list))));
+  while (deck.length < DECK_LENGTH) {
+    const pass = roundRobin(r, byCat.map((list) => shuffle(r, list)));
+    if (pass[0] === deck.at(-1)) [pass[0], pass[1]] = [pass[1], pass[0]]; // no repeat where passes join
+    deck.push(...pass);
+  }
   return deck;
 }
 
@@ -53,11 +57,16 @@ export function qSeed(seed, team, qn) {
   return mix(mix(mix(seed) ^ (team === 'A' ? 1 : 2)) ^ qn);
 }
 
+// What students may see of a picture. areaCheck is for tests only, and on many questions it is the answer.
+export function studentPic(pic) {
+  if (!pic) return null;
+  const { areaCheck, ...drawing } = pic;
+  return drawing;
+}
+
 export function makeQuestion(unit, level, typeId, seed) {
   const type = typesFor(unit, level).find((t) => t.id === typeId);
   if (!type) throw new RangeError(`no question type ${typeId}`);
   const { text, pic, answer } = type.make(rng(seed));
-  // areaCheck is for tests only, and on many questions it is the answer: students get the picture.
-  const { areaCheck, ...drawing } = pic || {};
-  return { cat: type.cat, text, pic: pic ? drawing : null, answer };
+  return { cat: type.cat, text, pic: studentPic(pic), answer };
 }

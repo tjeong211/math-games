@@ -1,7 +1,7 @@
 // Random numbers and picture builders for the question generators.
 // Builders return the specs that js/pic.js draws (same shapes as data/pictures.js).
 // Sizes and values may be numbers or F fractions; labels are shown as given.
-import { F, toDecimal } from '../frac.js';
+import { F, toDecimal, toMixed } from '../frac.js';
 
 // mulberry32
 export function rng(seed) {
@@ -146,9 +146,20 @@ export function dnl(a, b, pts, m) {
   return { t: 'dnl', a, b, m: m === undefined ? Math.max(...p.map((q) => q[0])) : num(m), p };
 }
 
+// 100 / 3 -> "33 1/3", 12.5 -> "12.5": never a long float.
+function percentText(v) {
+  let f = v;
+  if (typeof v === 'number') {
+    let d = 1;
+    while (d < 1000 && Math.abs(v * d - Math.round(v * d)) > 1e-9) d++;
+    f = F(Math.round(v * d), d);
+  }
+  return toDecimal(f, 3) ?? toMixed(f);
+}
+
 // Percent line. pts: [percent, label or null for "v%", value on the other line].
 export const pct = (pts, { m, b = 'number' } = {}) =>
-  dnl('percent', b, pts.map(([v, a, c]) => [v, a === null ? `${num(v)}%` : a, c]), m);
+  dnl('percent', b, pts.map(([v, a, c]) => [v, a === null ? `${percentText(v)}%` : a, c]), m);
 
 // w wholes cut into p parts each; s = how many parts to colour in each run; l = label underneath.
 export function fbar(w, p, s = [], l) {

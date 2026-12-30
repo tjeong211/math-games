@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { F } from '../tug/js/frac.js';
 import * as u from '../tug/js/gen/util.js';
-import { UNITS_READY, typesFor, makeDeck, makeQuestion, qSeed } from '../tug/js/gen/index.js';
+import { UNITS_READY, typesFor, makeDeck, makeQuestion, qSeed, studentPic } from '../tug/js/gen/index.js';
 import { checkType, checkPic } from './gen-harness.mjs';
 
 const LEVELS = ['b', 'r', 'h'];
@@ -125,11 +125,26 @@ test('makeQuestion is deterministic for (typeId, seed)', () => {
   assert.throws(() => makeQuestion(5, 'b', 'nope', 1));
 });
 
-test('makeQuestion never puts areaCheck in the picture students receive', () => {
-  for (const type of typesFor(5, 'b')) {
-    const { pic } = makeQuestion(5, 'b', type.id, 5);
-    assert.ok(!pic || !('areaCheck' in pic), type.id);
+test('studentPic removes areaCheck (often the answer) and changes nothing else', () => {
+  const spec = u.rectShape(2, 3);
+  assert.equal(spec.areaCheck, 6);
+  const { areaCheck, ...drawing } = spec;
+  assert.deepEqual(studentPic(spec), drawing);
+  assert.equal(spec.areaCheck, 6, 'the original is left alone');
+  assert.equal(studentPic(null), null);
+});
+
+test('makeDeck never plays one type twice in a row, including where passes join', () => {
+  for (let seed = 0; seed < 200; seed++) {
+    const deck = makeDeck(5, 'b', seed);
+    deck.forEach((id, i) => assert.notEqual(id, deck[i - 1], `seed ${seed} item ${i}`));
   }
+});
+
+test('pct never prints a long float', () => {
+  const spec = u.pct([[0, null, 0], [100 / 3, null, '?'], [F(200, 3), null, '?'], [12.5, null, '?'], [100, null, 6]]);
+  assert.deepEqual(spec.p.map((q) => q[1]), ['0%', '33 1/3%', '66 2/3%', '12.5%', '100%']);
+  checkPic(spec);
 });
 
 test('every unit 5 type passes the harness', () => {
@@ -146,6 +161,28 @@ test('harness catches bad types', () => {
   checkType(type({ text: 'add 1,001 and 6' }), 'r', 1);
   assert.throws(() => checkType(type({ pic: u.table([['a', '?', '$7.00']]) }), 'b', 1), /gives the answer away/);
   assert.throws(() => checkType(type({ pic: { ...u.rectShape(2, 3), areaCheck: 7 } }), 'b', 1), /areaCheck/);
-  const fine = { show: '0.0625', kind: 'num', v: F(1, 16) };
-  assert.throws(() => checkType(type({ answer: fine }, () => fine), 'b', 1), /3 decimal/);
+  const answered = (answer) => type({ answer }, () => answer);
+  assert.throws(() => checkType(answered({ show: '0.0625', kind: 'num', v: F(1, 16) }), 'b', 1), /answer needs more than 3 decimal places/);
+  assert.throws(() => checkType(answered({ show: '7.0000', kind: 'num', v: F(7) }), 'b', 1), /show has more than 3 decimal places/);
+  assert.throws(() => checkType(answered({ show: 'seven', kind: 'num', v: F(7) }), 'b', 1), /is not accepted/);
+  assert.throws(() => checkType(type({ pic: { t: 'table' } }), 'b', 1), /fails to draw/);
+  assert.throws(() => checkType(type({ pic: u.dnl('a', 'b', [[1, 100 / 3, 'x']]) }), 'b', 1), /long decimal/);
+});
+
+test('harness finds the answer number inside picture text', () => {
+  const answer = { show: '7', kind: 'num', v: F(7) };
+  const withPic = (pic) => ({ id: 't', cat: 0, check: () => answer, make: () => ({ text: 'x', pic, answer, p: {} }) });
+  const leaks = [
+    u.tape([['a', 1]], { note: 'Area = 7' }),
+    u.tri(3, 4, 'x = 7', 'h', { areaLabel: 'A' }),
+    u.bars([['total 7', 2, 'm']]),
+    u.bars([['a', 2, '7.0 cm']]),
+    u.table([['a', '?', '7 cups']]),
+    u.fbar(1, 2, [1], 'there are 7, so'),
+    u.tape([['a', 1]], { tot: '14/2' }),
+  ];
+  for (const pic of leaks) assert.throws(() => checkType(withPic(pic), 'b', 1), /gives the answer away/);
+  for (const text of ['17', '0.7', '70', '7.5 m', '1/7', '7/2', '2 7/8', '1,007']) {
+    checkType(withPic(u.tape([['a', 1]], { note: `total ${text}` })), 'b', 1);
+  }
 });
