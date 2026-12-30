@@ -1,6 +1,8 @@
 rules_version = '2';
 // Tug of War. "Teacher" = signed in with Google (they host games). "Student" = anonymous.
 // Tests: npm run test:rules
+// Real project set-up: TTL policies on field expireAt for the collection groups games, players AND subs.
+// Deleting a game does not delete its subcollections, so each doc expires on its own.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -13,7 +15,8 @@ service cloud.firestore {
       allow get: if signedIn();
       // No browsing: a teacher can only list their own games.
       allow list: if isTeacher() && resource.data.host == request.auth.uid;
-      allow create: if isTeacher() && code.matches('^[A-HJ-NP-Z]{4}$') && request.resource.data.host == request.auth.uid;
+      allow create: if isTeacher() && code.matches('^[A-HJ-NP-Z]{4}$') && request.resource.data.host == request.auth.uid
+        && request.resource.data.expireAt is timestamp;
       // Only the host writes the game. pic() draws some of cur.pic without escaping, so keep this strict.
       allow update: if isTeacher() && resource.data.host == request.auth.uid && request.resource.data.host == resource.data.host;
       allow delete: if isTeacher() && resource.data.host == request.auth.uid;
@@ -22,20 +25,27 @@ service cloud.firestore {
         allow read: if signedIn();
         allow create: if signedIn() && request.auth.uid == uid
           && gameData(code).status in ['lobby', 'playing']
-          && request.resource.data.keys().hasAll(['nick', 'team', 'at'])
-          && request.resource.data.keys().hasOnly(['nick', 'team', 'at'])
+          && request.resource.data.keys().hasAll(['nick', 'team', 'at', 'expireAt'])
+          && request.resource.data.keys().hasOnly(['nick', 'team', 'at', 'expireAt'])
           && request.resource.data.nick is string
           && request.resource.data.nick.size() >= 1 && request.resource.data.nick.size() <= 12
-          && request.resource.data.team in ['A', 'B'];
+          && request.resource.data.team in ['A', 'B']
+          && request.resource.data.at == request.time
+          && request.resource.data.expireAt is timestamp
+          && request.resource.data.expireAt == gameData(code).expireAt;
         allow update, delete: if isHost(code);
       }
 
       match /subs/{id} {
         allow read, delete: if isHost(code);
         allow create: if signedIn()
-          && request.resource.data.keys().hasAll(['uid', 'team', 'qn', 'text', 'at'])
-          && request.resource.data.keys().hasOnly(['uid', 'team', 'qn', 'text', 'at'])
+          && request.resource.data.keys().hasAll(['uid', 'team', 'qn', 'text', 'at', 'expireAt'])
+          && request.resource.data.keys().hasOnly(['uid', 'team', 'qn', 'text', 'at', 'expireAt'])
           && request.resource.data.uid == request.auth.uid
+          && request.resource.data.qn is int
+          && request.resource.data.at == request.time
+          && request.resource.data.expireAt is timestamp
+          && request.resource.data.expireAt == gameData(code).expireAt
           && request.resource.data.text is string && request.resource.data.text.size() <= 40
           && gameData(code).status == 'playing'
           && gameData(code).turn[request.resource.data.team] == request.auth.uid

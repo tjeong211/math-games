@@ -2,16 +2,20 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, collection, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 let env;
 const teacher = uid => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'google.com' } }).firestore();
 const student = uid => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
 const nobody = () => env.unauthenticatedContext().firestore();
 
-const game = (over = {}) => ({ host: 'T', status: 'playing', seed: 7, rope: 0, turn: { A: 'S1', B: 'S2' }, ...over });
-const player = (over = {}) => ({ nick: 'Seat 4', team: 'A', at: 1, ...over });
-const sub = (over = {}) => ({ uid: 'S1', team: 'A', qn: 0, text: '1.5', at: 1, ...over });
+// One fixed expiry: players and subs must carry the same one as their game.
+const expireAt = Timestamp.fromMillis(Date.now() + 24 * 3600e3);
+const later = Timestamp.fromMillis(expireAt.toMillis() + 1000);
+const game = (over = {}) => ({ host: 'T', status: 'playing', seed: 7, rope: 0, turn: { A: 'S1', B: 'S2' }, expireAt, ...over });
+const player = (over = {}) => ({ nick: 'Seat 4', team: 'A', at: serverTimestamp(), expireAt, ...over });
+const sub = (over = {}) => ({ uid: 'S1', team: 'A', qn: 0, text: '1.5', at: serverTimestamp(), expireAt, ...over });
+const without = (o, k) => { const c = { ...o }; delete c[k]; return c };
 
 // Writes test data while the rules are switched off.
 const seed = (path, data) => env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), path), data));
@@ -64,7 +68,7 @@ test("student can create own player doc only while status == 'lobby' or 'playing
   await assertFails(mine('N4', player({ nick: 7 })));
   await assertFails(mine('N5', player({ team: 'C' })));
   await assertFails(mine('N6', player({ realName: 'x' })));
-  await assertFails(mine('N7', { nick: 'x', at: 1 }));
+  await assertFails(mine('N7', without(player(), 'team')));
   await assertFails(updateDoc(doc(student('N1'), 'games/ABCD/players/N1'), { team: 'B' }));
   await assertFails(deleteDoc(doc(student('N1'), 'games/ABCD/players/N1')));
   await assertSucceeds(updateDoc(doc(teacher('T'), 'games/ABCD/players/N1'), { team: 'B' }));
@@ -83,7 +87,7 @@ test("student can create sub only when game.turn[team] == own uid and status == 
   const send = (uid, data) => addDoc(collection(student(uid), 'games/ABCD/subs'), data);
   await setUp();
   await assertSucceeds(send('S1', sub()));
-  await assertSucceeds(send('S2', sub({ uid: 'S2', team: 'B', at: serverTimestamp() })));
+  await assertSucceeds(send('S2', sub({ uid: 'S2', team: 'B' })));
   await assertFails(send('S3', sub({ uid: 'S3' })));          // teammate, not their turn
   await assertFails(send('S1', sub({ team: 'B' })));          // not own team
   await assertFails(send('S2', sub()));                       // someone else's uid
@@ -152,4 +156,34 @@ test('user can write pings/{own uid} only', async () => {
   await assertFails(getDoc(doc(student('S2'), 'pings/S1')));
   await assertFails(setDoc(doc(student('S1'), 'pings/S1'), { at: 1, junk: 'x' }));
   await assertFails(setDoc(doc(nobody(), 'pings/S1'), { at: 1 }));
+});
+
+test('game, player and sub creates need expireAt; player and sub must match the game', async () => {
+  const g = doc(teacher('T'), 'games/BCDE');
+  await assertFails(setDoc(g, without(game(), 'expireAt')));
+  await assertFails(setDoc(g, game({ expireAt: Date.now() })));
+  await assertSucceeds(setDoc(g, game()));
+  await setUp();
+  const join = data => setDoc(doc(student('N1'), 'games/ABCD/players/N1'), data);
+  const send = data => addDoc(collection(student('S1'), 'games/ABCD/subs'), data);
+  for (const [create, make] of [[join, player], [send, sub]]) {
+    await assertFails(create(without(make(), 'expireAt')));
+    await assertFails(create(make({ expireAt: 'tomorrow' })));
+    await assertFails(create(make({ expireAt: later })));
+    await assertSucceeds(create(make()));
+  }
+});
+
+test('player and sub at must be the server time; sub qn must be an integer', async () => {
+  await setUp();
+  const join = data => setDoc(doc(student('N1'), 'games/ABCD/players/N1'), data);
+  const send = data => addDoc(collection(student('S1'), 'games/ABCD/subs'), data);
+  await assertFails(join(player({ at: 1 })));
+  await assertFails(join(player({ at: Timestamp.fromMillis(Date.now() - 60000) })));
+  await assertFails(send(sub({ at: 1 })));
+  await assertFails(send(sub({ at: Timestamp.fromMillis(Date.now() - 60000) })));
+  await assertFails(send(sub({ qn: '0' })));
+  await assertFails(send(sub({ qn: 0.5 })));
+  await assertSucceeds(send(sub({ qn: 3 })));
+  await assertSucceeds(join(player()));
 });
