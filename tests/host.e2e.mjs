@@ -103,6 +103,26 @@ try {
   assert.deepEqual(g1.order, { A: [s1.uid], B: [s2.uid] });
   assert.equal(g1.expireAt.toMillis(), g0.expireAt.toMillis());
   step('two players appear in A and B, nick shown as text, Start enabled, team rewritten');
+  // 2b. A third student: ⇄ moves them to B, ✕ removes them. No error message on the screen.
+  const msgHidden = () => page.locator('#msg').isHidden();
+  const s3 = await user(false);
+  await join(s3, 'Seat 9');
+  await until('third player listed', () => page.locator(`li[data-uid="${s3.uid}"]`).count());
+  const team3 = (await getDoc(doc(t.db, 'games', code))).data().order.A.includes(s3.uid) ? 'A' : 'B';
+  await page.click(`li[data-uid="${s3.uid}"] .mv`);
+  await until('moved', async () => (await getDoc(doc(t.db, 'games', code))).data().order[team3 === 'A' ? 'B' : 'A'].includes(s3.uid));
+  await until('moved doc team', async () => (await getDoc(doc(t.db, 'games', code, 'players', s3.uid))).data().team !== team3);
+  await page.waitForTimeout(800);
+  assert.notEqual((await getDoc(doc(t.db, 'games', code, 'players', s3.uid))).data().team, team3, 'team must not flip back');
+  assert.ok(await msgHidden(), 'no message after ⇄: ' + await page.locator('#msg').innerText());
+  await page.click(`li[data-uid="${s3.uid}"] .rm`);
+  await until('removed from list', async () => !(await page.locator(`li[data-uid="${s3.uid}"]`).count()));
+  await until('doc deleted', async () => !(await getDoc(doc(t.db, 'games', code, 'players', s3.uid))).exists());
+  await page.waitForTimeout(1500);
+  const g1b = (await getDoc(doc(t.db, 'games', code))).data();
+  assert.deepEqual(g1b.order, { A: [s1.uid], B: [s2.uid] });
+  assert.ok(await msgHidden(), 'no message after ✕: ' + await page.locator('#msg').innerText());
+  step('⇄ moves a student (team stays moved), ✕ removes them, no error message');
   await shot('lobby');
 
   // 3. Start. The game doc gets the questions, never the answers.
@@ -135,6 +155,20 @@ try {
   await until('rope shows A score', async () => (await page.locator('#scoreA').innerText()).trim() === '1');
   step('wrong sub: last.ok false; right sub: rope 1, score 1, next question; subs seen');
   await shot('play');
+
+  // 4b. Pause, Resume, Skip.
+  await page.click('#bPause');
+  await until('paused', async () => (await getDoc(doc(t.db, 'games', code))).data().status === 'paused');
+  await until('Resume label', async () => (await page.locator('#bPause').innerText()).trim() === 'Resume');
+  await page.click('#bPause');
+  await until('resumed', async () => (await getDoc(doc(t.db, 'games', code))).data().status === 'playing');
+  await page.click('#bSkipA');
+  await until('skipped', async () => (await getDoc(doc(t.db, 'games', code))).data().last.A === null);
+  const g4b = (await getDoc(doc(t.db, 'games', code))).data();
+  assert.equal(g4b.turn.A, s1.uid); // only one player on A
+  assert.equal(g4b.cur.A.qn, 1);
+  assert.ok(await msgHidden());
+  step('pause, resume, skip');
 
   // 5. Reload the host: nothing counted twice, still playing.
   await page.reload();
@@ -181,6 +215,7 @@ try {
   assert.equal((await getDocs(collection(t.db, 'games', code, 'players'))).size, 0);
   step('end game and finish: game and players deleted, back to set up');
 
+  assert.ok(await msgHidden(), 'no message at the end');
   assert.deepEqual(errors, [], errors.join('\n'));
   step('no page errors');
 } catch (e) {

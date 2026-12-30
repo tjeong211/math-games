@@ -2,7 +2,7 @@
 // memory only, checks every submission and writes the game to Firestore. Drawing is in host-view.js.
 import {
   initFirebase, signInTeacher, signInWithCredential, GoogleAuthProvider,
-  doc, collection, query, orderBy, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot,
+  doc, collection, query, orderBy, getDoc, getDocs, setDoc, deleteDoc, onSnapshot,
   runTransaction, writeBatch, serverTimestamp, Timestamp,
 } from './fb.js';
 import { canStart, startGame, applySub, addPlayer, removePlayer, skipTurn, pause, resume, winner } from './game.js';
@@ -42,17 +42,24 @@ const leader = (rope) => (rope > 0 ? 'A' : rope < 0 ? 'B' : 'tie');
 const teamOf = (g, uid) => TEAMS.find((t) => g.order[t].includes(uid));
 const gameRef = () => doc(db, 'games', code);
 const playerRef = (uid) => doc(db, 'games', code, 'players', uid);
-const report = (e) => { console.warn(e); msg(`Something went wrong: ${e.code || e.message}. Check the internet connection.`) };
+// A problem message stays until the next write that works.
+let problem = false;
+const warn = (text) => { problem = true; msg(text) };
+const okAgain = () => { if (problem) { problem = false; msg('') } };
+const report = (e) => { console.warn(e); warn(`Something went wrong: ${e.code || e.message}. Check the internet connection.`) };
 
-// Read the game fresh, change it, write it, all in one transaction. fn(game, now, tx) -> patch | null.
-function mutate(fn) {
-  return runTransaction(db, async (tx) => {
+// Read the game fresh, change it, write it, all in one transaction.
+// fn(game, now, tx) -> patch | null (may be async; any tx.get must come before its tx writes).
+async function mutate(fn) {
+  const patch = await runTransaction(db, async (tx) => {
     const snap = await tx.get(gameRef());
     if (!snap.exists()) return null;
-    const patch = fn(snap.data(), Date.now(), tx);
+    const patch = await fn(snap.data(), Date.now(), tx);
     if (patch && Object.keys(patch).length) tx.update(gameRef(), patch);
     return patch;
   });
+  okAgain();
+  return patch;
 }
 
 // What every new round starts from.
@@ -131,7 +138,12 @@ async function createGame() {
         createdAt: serverTimestamp(), expireAt: Timestamp.fromMillis(Date.now() + DAY),
       });
     } catch (e) {
-      if (e.code === 'permission-denied') continue; // another teacher took the code just now
+      // Another teacher may have taken the code just now; otherwise this account may not create games.
+      if (e.code === 'permission-denied' && (await getDoc(doc(db, 'games', c))).exists()) continue;
+      if (e.code === 'permission-denied') {
+        console.warn(e);
+        return warn('This Google account is not allowed to create games (permission denied).');
+      }
       throw e;
     }
     return openGame(c);
@@ -166,6 +178,8 @@ function closeGame() {
   stops = [];
   code = game = null;
   players = {};
+  lastSubs = null;
+  taken.clear();
   localStorage.removeItem(SAVED);
 }
 
@@ -197,14 +211,19 @@ function syncPlayers() {
     const team = teamOf(game, uid);
     if (team && p.team === team) continue;
     adding.add(uid);
-    const job = team
-      ? updateDoc(playerRef(uid), { team }) // keep the player doc equal to the order
-      : mutate((g, now, tx) => {
-        const patch = addPlayer(g, uid);
-        if (patch) tx.update(playerRef(uid), { team: teamOf(patch, uid) });
-        return patch;
-      });
-    job.catch(report).finally(() => adding.delete(uid));
+    // Snapshots can be out of date (a student just moved or removed), so decide on fresh reads.
+    mutate(async (g, now, tx) => {
+      const ps = await tx.get(playerRef(uid));
+      if (!ps.exists()) return null; // just removed
+      const t = teamOf(g, uid);
+      if (t) {
+        if (ps.data().team !== t) tx.update(playerRef(uid), { team: t }); // keep the doc equal to the order
+        return null;
+      }
+      const patch = addPlayer(g, uid);
+      if (patch) tx.update(playerRef(uid), { team: teamOf(patch, uid) });
+      return patch;
+    }).catch(report).finally(() => adding.delete(uid));
   }
 }
 
@@ -247,27 +266,33 @@ for (const id of ['teamA', 'teamB', 'playA', 'playB']) {
 // ---------- submissions ----------
 // Each sub is checked once, in a transaction that also marks it seen, so a reload never counts it twice.
 const taken = new Set();
-let queue = Promise.resolve(), lastSubs = null;
+let queue = Promise.resolve(), lastSubs = null, subFails = 0;
 function onSubs(snap) {
   lastSubs = snap;
   for (const d of snap.docs) {
     if (d.data().seen === true || taken.has(d.id)) continue;
     taken.add(d.id);
-    queue = queue.then(() => checkSub(d.ref)).catch((e) => {
+    queue = queue.then(() => checkSub(d.ref)).then(() => {
+      subFails = 0;
+      okAgain();
+    }, (e) => {
       taken.delete(d.id); // try again shortly
       console.warn(e);
-      setTimeout(() => lastSubs && code && onSubs(lastSubs), 1000);
+      if (++subFails >= 2) warn('Answers are not getting through. Check the internet connection.');
+      const snapNow = lastSubs;
+      setTimeout(() => lastSubs === snapNow && code && onSubs(snapNow), 1000);
     });
   }
 }
 
 function checkSub(ref) {
+  const gref = ref.parent.parent; // the sub's own game, even if the host has moved on
   return runTransaction(db, async (tx) => {
-    const gs = await tx.get(gameRef()), ss = await tx.get(ref);
+    const gs = await tx.get(gref), ss = await tx.get(ref);
     if (!gs.exists() || !ss.exists() || ss.data().seen === true) return;
     const g = gs.data(), { makeQ, answerFor } = questions(g);
     const patch = applySub(g, ss.data(), answerFor, Date.now(), makeQ);
-    if (patch) tx.update(gameRef(), patch);
+    if (patch) tx.update(gref, patch);
     tx.update(ref, { seen: true });
   });
 }
