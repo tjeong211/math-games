@@ -1,0 +1,361 @@
+// Teacher screen (tug/index.html): the referee. It makes the questions, keeps the answers in
+// memory only, checks every submission and writes the game to Firestore. Drawing is in host-view.js.
+import {
+  initFirebase, signInTeacher, signInWithCredential, GoogleAuthProvider,
+  doc, collection, query, orderBy, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot,
+  runTransaction, writeBatch, serverTimestamp, Timestamp,
+} from './fb.js';
+import { canStart, startGame, applySub, addPlayer, removePlayer, skipTurn, pause, resume, winner } from './game.js';
+import { UNITS_READY, makeDeck, makeQuestion, qSeed } from './gen/index.js';
+import qrcode from '../vendor/qrcode.js';
+import * as view from './host-view.js';
+
+const { $, msg, other } = view;
+const params = new URLSearchParams(location.search);
+const EMU = location.hostname === 'localhost' || params.get('emu') === '1';
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
+const SAVED = 'tug-host-game'; // the open game's code, to resume after a reload
+const DAY = 24 * 3600e3;
+const TEAMS = ['A', 'B'];
+
+let db, auth;
+let code = null, game = null, players = {}, stops = [], finishing = false;
+const setup = { unit: null, level: 'r', margin: 5, minutes: 10 };
+
+// ---------- questions and answers (memory only, rebuilt from the seed) ----------
+let qs = {};
+function questions(g) {
+  if (qs.seed !== g.seed || qs.unit !== g.unit || qs.level !== g.level) {
+    qs = { seed: g.seed, unit: g.unit, level: g.level, deck: makeDeck(g.unit, g.level, g.seed), cache: new Map() };
+  }
+  const { deck, cache } = qs;
+  const makeQ = (team, qn) => {
+    const key = `${team}:${qn}`;
+    if (!cache.has(key)) cache.set(key, makeQuestion(g.unit, g.level, deck[qn % deck.length], qSeed(g.seed, team, qn)));
+    return cache.get(key);
+  };
+  return { deck, makeQ, answerFor: (team, qn) => makeQ(team, qn).answer };
+}
+
+const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1; // a positive 31-bit integer
+const leader = (rope) => (rope > 0 ? 'A' : rope < 0 ? 'B' : 'tie');
+const teamOf = (g, uid) => TEAMS.find((t) => g.order[t].includes(uid));
+const gameRef = () => doc(db, 'games', code);
+const playerRef = (uid) => doc(db, 'games', code, 'players', uid);
+const report = (e) => { console.warn(e); msg(`Something went wrong: ${e.code || e.message}. Check the internet connection.`) };
+
+// Read the game fresh, change it, write it, all in one transaction. fn(game, now, tx) -> patch | null.
+function mutate(fn) {
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(gameRef());
+    if (!snap.exists()) return null;
+    const patch = fn(snap.data(), Date.now(), tx);
+    if (patch && Object.keys(patch).length) tx.update(gameRef(), patch);
+    return patch;
+  });
+}
+
+// What every new round starts from.
+const blank = () => ({
+  status: 'lobby', rope: 0, score: { A: 0, B: 0 }, turn: { A: null, B: null }, cur: { A: null, B: null },
+  last: { A: null, B: null }, winner: null, startedAt: null, pausedMs: 0, pausedAt: null,
+});
+
+// ---------- sign in ----------
+async function boot() {
+  view.teamColours();
+  try {
+    ({ db, auth } = initFirebase({ emulator: EMU }));
+  } catch (e) {
+    view.show('signin');
+    $('bSignIn').hidden = true;
+    msg(e.message === 'NO_CONFIG' ? 'Not set up yet: the Firebase settings are missing (tug/js/firebase-config.js).' : `Could not start: ${e.message}`);
+    return;
+  }
+  await auth.authStateReady();
+  if (auth.currentUser?.providerData.some((p) => p.providerId === 'google.com')) return signedIn();
+  view.show('signin');
+}
+
+$('bSignIn').onclick = async () => {
+  msg('');
+  try {
+    if (EMU && params.get('testSignIn') === '1') { // emulator tests only: a fake Google account
+      await signInWithCredential(auth, GoogleAuthProvider.credential('{"sub":"teacher1","email":"t@example.com","email_verified":true}'));
+    } else await signInTeacher();
+    await signedIn();
+  } catch (e) { report(e) }
+};
+
+async function signedIn() {
+  const saved = localStorage.getItem(SAVED);
+  if (saved) {
+    try {
+      const snap = await getDoc(doc(db, 'games', saved));
+      if (snap.exists() && snap.data().host === auth.currentUser.uid) return openGame(saved);
+    } catch (e) { console.warn(e) }
+    localStorage.removeItem(SAVED);
+  }
+  showSetup();
+}
+
+// ---------- set up ----------
+function showSetup() {
+  const ready = UNITS.filter((u) => UNITS_READY[u.n]);
+  if (setup.unit === null) setup.unit = ready.at(-1)?.n ?? null;
+  view.renderSetup(setup, UNITS, UNITS_READY);
+  view.show('setup');
+}
+$('units').onclick = (e) => { const b = e.target.closest('.unit'); if (b && !b.disabled) { setup.unit = +b.dataset.u; showSetup() } };
+$('levels').onclick = (e) => { const b = e.target.closest('.lvl'); if (b) { setup.level = b.dataset.l; showSetup() } };
+$('times').onclick = (e) => { const b = e.target.closest('button'); if (b) { setup.minutes = +b.dataset.m; showSetup() } };
+$('mDown').onclick = () => { setup.margin = Math.max(3, setup.margin - 1); showSetup() };
+$('mUp').onclick = () => { setup.margin = Math.min(10, setup.margin + 1); showSetup() };
+
+$('bCreate').onclick = async () => {
+  $('bCreate').disabled = true;
+  msg('');
+  try { await createGame() } catch (e) { report(e) } finally { $('bCreate').disabled = false }
+};
+
+async function createGame() {
+  const { unit, level, margin, minutes } = setup;
+  const g = GAMES[`u${unit}${level === 'r' ? '' : level}`];
+  for (let tries = 0; tries < 20; tries++) {
+    const c = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => LETTERS[n % LETTERS.length]).join('');
+    if ((await getDoc(doc(db, 'games', c))).exists()) continue;
+    try {
+      await setDoc(doc(db, 'games', c), {
+        host: auth.currentUser.uid, unit, level, margin, limitSec: minutes * 60, seed: newSeed(),
+        cats: g ? g.cats.map((cat) => cat.name) : [], order: { A: [], B: [] }, ...blank(),
+        createdAt: serverTimestamp(), expireAt: Timestamp.fromMillis(Date.now() + DAY),
+      });
+    } catch (e) {
+      if (e.code === 'permission-denied') continue; // another teacher took the code just now
+      throw e;
+    }
+    return openGame(c);
+  }
+  throw new Error('no free game code');
+}
+
+// ---------- the open game ----------
+function openGame(c) {
+  code = c;
+  finishing = false;
+  localStorage.setItem(SAVED, c);
+  const url = new URL('join.html', location.href);
+  url.searchParams.set('g', c);
+  if (EMU) url.searchParams.set('emu', '1');
+  view.renderQr(qrcode, url.href);
+  $('code').textContent = c;
+  stops.push(
+    onSnapshot(gameRef(), onGame, report),
+    onSnapshot(collection(db, 'games', c, 'players'), (snap) => {
+      players = {};
+      snap.forEach((d) => { players[d.id] = d.data() });
+      render();
+      syncPlayers();
+    }, report),
+    onSnapshot(query(collection(db, 'games', c, 'subs'), orderBy('at')), onSubs, report),
+  );
+}
+
+function closeGame() {
+  stops.forEach((stop) => stop());
+  stops = [];
+  code = game = null;
+  players = {};
+  localStorage.removeItem(SAVED);
+}
+
+function onGame(snap) {
+  if (!snap.exists()) {
+    if (!finishing) { closeGame(); showSetup(); msg('That game is closed.') }
+    return;
+  }
+  game = snap.data();
+  render();
+  syncPlayers();
+}
+
+function render() {
+  if (!game) return;
+  const ok = canStart(game);
+  $('topSub').textContent = `Unit ${game.unit} · ${view.LEVELS[game.level]} · Game ${code}`;
+  if (game.status === 'lobby') { view.renderLobby(game, players, ok); view.show('lobby') }
+  else if (game.status === 'over') { view.renderEnd(game, ok); view.show('end') }
+  else { view.renderPlay(game, players); view.renderClock(game, Date.now()); view.show('play') }
+}
+
+// ---------- players: the host decides the teams ----------
+const adding = new Set();
+function syncPlayers() {
+  if (!game || finishing) return;
+  for (const [uid, p] of Object.entries(players)) {
+    if (adding.has(uid)) continue;
+    const team = teamOf(game, uid);
+    if (team && p.team === team) continue;
+    adding.add(uid);
+    const job = team
+      ? updateDoc(playerRef(uid), { team }) // keep the player doc equal to the order
+      : mutate((g, now, tx) => {
+        const patch = addPlayer(g, uid);
+        if (patch) tx.update(playerRef(uid), { team: teamOf(patch, uid) });
+        return patch;
+      });
+    job.catch(report).finally(() => adding.delete(uid));
+  }
+}
+
+function movePlayer(uid) {
+  return mutate((g, now, tx) => {
+    const from = teamOf(g, uid);
+    if (!from) return null;
+    const out = removePlayer(g, uid);
+    const into = addPlayer({ ...g, ...out }, uid, other(from));
+    tx.update(playerRef(uid), { team: other(from) });
+    return { ...out, ...into };
+  });
+}
+
+function dropPlayer(uid) {
+  return mutate((g, now, tx) => {
+    tx.delete(playerRef(uid));
+    return removePlayer(g, uid);
+  });
+}
+
+function reorder(team, ids) {
+  return mutate((g) => {
+    const now = g.order[team];
+    const same = ids.length === now.length && ids.every((id) => now.includes(id));
+    return same ? { order: { ...g.order, [team]: ids } } : null;
+  });
+}
+
+for (const id of ['teamA', 'teamB', 'playA', 'playB']) {
+  const ol = $(id);
+  ol.addEventListener('click', (e) => {
+    const b = e.target.closest('button'), uid = b?.closest('li')?.dataset.uid;
+    if (!uid) return;
+    (b.classList.contains('mv') ? movePlayer(uid) : dropPlayer(uid)).catch(report);
+  });
+  view.enableDrag(ol, (team, ids) => reorder(team, ids).catch(report));
+}
+
+// ---------- submissions ----------
+// Each sub is checked once, in a transaction that also marks it seen, so a reload never counts it twice.
+const taken = new Set();
+let queue = Promise.resolve(), lastSubs = null;
+function onSubs(snap) {
+  lastSubs = snap;
+  for (const d of snap.docs) {
+    if (d.data().seen === true || taken.has(d.id)) continue;
+    taken.add(d.id);
+    queue = queue.then(() => checkSub(d.ref)).catch((e) => {
+      taken.delete(d.id); // try again shortly
+      console.warn(e);
+      setTimeout(() => lastSubs && code && onSubs(lastSubs), 1000);
+    });
+  }
+}
+
+function checkSub(ref) {
+  return runTransaction(db, async (tx) => {
+    const gs = await tx.get(gameRef()), ss = await tx.get(ref);
+    if (!gs.exists() || !ss.exists() || ss.data().seen === true) return;
+    const g = gs.data(), { makeQ, answerFor } = questions(g);
+    const patch = applySub(g, ss.data(), answerFor, Date.now(), makeQ);
+    if (patch) tx.update(gameRef(), patch);
+    tx.update(ref, { seen: true });
+  });
+}
+
+// ---------- play controls ----------
+$('bStart').onclick = () => mutate((g, now) => {
+  const { deck, makeQ } = questions(g);
+  return startGame(g, deck, makeQ, now);
+}).catch(report);
+
+$('bPause').onclick = () => mutate((g, now) => pause(g, now) || resume(g, now)).catch(report);
+$('bSkipA').onclick = () => mutate((g) => skipTurn(g, 'A')).catch(report);
+$('bSkipB').onclick = () => mutate((g) => skipTurn(g, 'B')).catch(report);
+
+// Tap twice, so a stray tap does not end the game.
+let armed = null;
+$('bEnd').onclick = () => {
+  const b = $('bEnd');
+  if (!armed) {
+    b.textContent = 'Tap again to end';
+    b.classList.add('armed');
+    armed = setTimeout(disarm, 3000);
+    return;
+  }
+  disarm();
+  mutate((g) => (['playing', 'paused'].includes(g.status) ? { status: 'over', winner: leader(g.rope) } : null)).catch(report);
+};
+function disarm() {
+  clearTimeout(armed);
+  armed = null;
+  $('bEnd').textContent = 'End game';
+  $('bEnd').classList.remove('armed');
+}
+
+// The clock. The host also ends the game when the time is up (a margin win comes from applySub).
+let ending = false;
+setInterval(() => {
+  if (!game || !['playing', 'paused'].includes(game.status)) return;
+  view.renderClock(game, Date.now());
+  if (game.status !== 'playing' || ending || !winner(game, Date.now())) return;
+  ending = true;
+  mutate((g, now) => {
+    const w = g.status === 'playing' && winner(g, now);
+    return w ? { status: 'over', winner: w } : null;
+  }).catch(report).finally(() => { ending = false });
+}, 500);
+
+// ---------- end ----------
+async function deleteAll(name) {
+  const snap = await getDocs(collection(db, 'games', code, name));
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = writeBatch(db);
+    snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+}
+
+$('bAgain').onclick = async () => {
+  $('bAgain').disabled = true;
+  try {
+    await deleteAll('subs');
+    const seed = newSeed();
+    await mutate((g, now) => {
+      if (g.status !== 'over') return null;
+      const next = { ...g, seed }, { deck, makeQ } = questions(next);
+      const patch = startGame(next, deck, makeQ, now);
+      return patch ? { ...patch, seed } : { ...blank(), seed }; // a team is empty: back to the lobby
+    });
+  } catch (e) { report(e) } finally { $('bAgain').disabled = false }
+};
+
+$('bFinish').onclick = async () => {
+  $('bFinish').disabled = true;
+  finishing = true;
+  try {
+    stops.forEach((stop) => stop());
+    stops = [];
+    await deleteAll('subs');
+    await deleteAll('players');
+    await deleteDoc(gameRef());
+    closeGame();
+    showSetup();
+  } catch (e) {
+    report(e);
+    const c = code; // listen again, so the screen keeps working
+    closeGame();
+    openGame(c);
+  } finally { $('bFinish').disabled = false }
+};
+
+boot().catch(report);

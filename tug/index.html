@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Math Tug of War</title>
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/pic.css">
+<link rel="stylesheet" href="css/tug.css">
+</head>
+<body>
+<!-- Teacher screen: the referee. It holds the questions and answers, so never link it from the student Class Hub. -->
+<header class="hero" id="hero"><div class="in"><div class="txt"><h1>Math Tug of War</h1><p id="heroSub">Two teams, one rope. Every student answers on their own iPad.</p></div><div class="pic" id="heroPic"></div></div></header>
+<header class="top" id="top" hidden>
+  <div class="ttl"><div class="pic" id="topPic"></div><div><h1>Math Tug of War</h1><p id="topSub"></p></div></div>
+  <div class="clock" id="clock" hidden><span class="lbl">Time left</span><b id="timer">10:00</b></div>
+</header>
+<p class="msg" id="msg" role="status" hidden></p>
+
+<section class="screen" id="signin" hidden>
+  <p class="lead">Sign in with your Google account to host a game.</p>
+  <button class="go" id="bSignIn" type="button">Sign in with Google</button>
+</section>
+
+<section class="screen" id="setup" hidden>
+  <div class="step"><h2>1. Choose a unit</h2><div class="units" id="units"></div></div>
+  <div class="step"><h2>2. Choose a level</h2><div class="levels" id="levels">
+    <button class="lvl" type="button" data-l="b" aria-pressed="false"><b>Beginner</b><small>Warm-up: small numbers, one step</small></button>
+    <button class="lvl" type="button" data-l="r" aria-pressed="true"><b>Intermediate</b><small>Core practice, one or two steps</small></button>
+    <button class="lvl" type="button" data-l="h" aria-pressed="false"><b>Expert</b><small>Challenge: more steps, work backward</small></button>
+  </div></div>
+  <div class="step opts">
+    <div><h2>3. Win by</h2>
+      <div class="stepper" role="group" aria-label="Win margin"><button class="btn" id="mDown" type="button" aria-label="Fewer">−</button><output id="mVal">5</output><button class="btn" id="mUp" type="button" aria-label="More">+</button></div>
+      <small class="hint">more right answers than the other team</small></div>
+    <div><h2>4. Time</h2>
+      <div class="seg" id="times" role="group" aria-label="Time limit"><button type="button" data-m="5" aria-pressed="false">5 min</button><button type="button" data-m="10" aria-pressed="true">10 min</button><button type="button" data-m="15" aria-pressed="false">15 min</button></div></div>
+  </div>
+  <button class="go" id="bCreate" type="button">Create game</button>
+</section>
+
+<section class="screen" id="lobby" hidden>
+  <div class="joinbox">
+    <div class="qr" id="qr" aria-label="QR code to join"></div>
+    <div class="joininfo">
+      <p class="lbl">Scan the code, or go to</p>
+      <p class="link" id="link"></p>
+      <p class="lbl">Game code</p>
+      <p class="code" id="code"></p>
+      <p class="hint">Students type a nickname or seat number, not their full name.</p>
+    </div>
+  </div>
+  <div class="rosters">
+    <div class="roster tA"><h2>Team A <span class="n" id="nA"></span></h2><ol class="pls" id="teamA" data-team="A"></ol></div>
+    <div class="roster tB"><h2>Team B <span class="n" id="nB"></span></h2><ol class="pls" id="teamB" data-team="B"></ol></div>
+  </div>
+  <p class="hint center">⇄ moves a student to the other team. ✕ removes them. Drag a name to change the order.</p>
+  <div class="row center"><button class="go" id="bStart" type="button" disabled>Start</button></div>
+  <p class="hint center" id="startHint">Each team needs at least one player.</p>
+</section>
+
+<section class="screen wide" id="play" hidden>
+  <svg class="rope" id="rope" viewBox="0 0 1000 170" role="img" aria-label="Rope"></svg>
+  <div class="sides">
+    <div class="side tA" id="sideA">
+      <div class="sh"><h2>Team A</h2><b class="score" id="scoreA">0</b></div>
+      <p class="up" id="upA"></p>
+      <div class="qcard" id="qA"></div>
+    </div>
+    <div class="side tB" id="sideB">
+      <div class="sh"><h2>Team B</h2><b class="score" id="scoreB">0</b></div>
+      <p class="up" id="upB"></p>
+      <div class="qcard" id="qB"></div>
+    </div>
+  </div>
+  <div class="row center tools">
+    <button class="btn" id="bPause" type="button">Pause</button>
+    <button class="btn" id="bSkipA" type="button">Skip A student</button>
+    <button class="btn" id="bSkipB" type="button">Skip B student</button>
+    <button class="btn warn" id="bEnd" type="button">End game</button>
+  </div>
+  <details class="who"><summary>Players</summary>
+    <div class="rosters">
+      <div class="roster tA"><h2>Team A</h2><ol class="pls" id="playA" data-team="A"></ol></div>
+      <div class="roster tB"><h2>Team B</h2><ol class="pls" id="playB" data-team="B"></ol></div>
+    </div>
+  </details>
+</section>
+
+<section class="screen" id="end" hidden>
+  <h2 class="winner" id="winner"></h2>
+  <p class="final" id="final"></p>
+  <div class="row center"><button class="go" id="bAgain" type="button">Play again</button><button class="btn big" id="bFinish" type="button">Finish</button></div>
+  <p class="hint center" id="endHint">Play again keeps the teams. Finish deletes this game’s data.</p>
+</section>
+
+<script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/pic.js"></script>
+<script src="../data/games.js"></script>
+<script type="module" src="js/host.js"></script>
+</body>
+</html>
