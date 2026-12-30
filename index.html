@@ -9,9 +9,10 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="claude:search" content="A classroom Jeopardy-style quiz game for 6th grade math. Pick a unit and a level (Beginner, Intermediate or Expert), then play on a board of point tiles with team scores, a timer, Daily Double and Final Jeopardy.">
 <link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/pic.css">
 <style>
 /* Same look as the Class Hub: cream paper, monthly pastel palette (themes/themes.js), Fredoka titles, Lexend body.
-   Colours are set by applyTheme() below; these are December's fallbacks. */
+   Colours are set by applyTheme() in js/theme.js; these are December's fallbacks. */
 :root{color-scheme:light dark;--bg:light-dark(#FBF5EA,#1d1817);--card:light-dark(#fdf9f2,#28201e);--soft:light-dark(#DDE8D6,#2a2120);--wash:light-dark(#A3C29A,#35292a);--line:light-dark(#efb8a6,#4a2f2e);--ink:light-dark(#2e2822,#f3ede4);--mute:light-dark(#5f574e,#c4b9ac);--blue:#B5242C;--blue-ink:light-dark(#a3212a,#f3a8a3);--neg:light-dark(#b3261e,#ff9b8f);--wc:0 12px 24px -16px #00000040,0 3px 0 -1px #0000001a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -79,27 +80,6 @@ button{font:inherit;cursor:pointer;min-height:44px;border-radius:14px;border:0;c
 .adj{display:flex;gap:6px;justify-content:center;margin-top:4px}
 .adj button{background:var(--soft);border:1.5px solid var(--line);padding:0 12px;font-weight:600;font-size:14px}
 
-/* question pictures (data/pictures.js) */
-.fig{margin:14px auto 0;display:flex;justify-content:center}.fig:empty{display:none}
-.fig svg{max-width:100%;height:auto;max-height:40vh;overflow:visible}
-.fig .f1{fill:color-mix(in srgb,var(--blue) 22%,var(--card))}.fig .f2{fill:var(--wash)}.fig .f3{fill:color-mix(in srgb,var(--blue) 40%,var(--card))}.fig .f9{fill:var(--bg)}
-.fig .sh{stroke:var(--ink);stroke-width:3;stroke-linejoin:round}.fig .f0{fill:none}
-.fig .gr{stroke:color-mix(in srgb,var(--ink) 18%,transparent);stroke-width:1.5}
-.fig .ds{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-dasharray:8 6}
-.fig text.qm{fill:var(--blue-ink);font-size:28px}
-.fig .ra{fill:none;stroke:var(--ink);stroke-width:2}
-.fig text{font:600 24px Lexend,system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:6px;stroke-linejoin:round}
-.objs{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;align-items:center;text-align:start;font-size:clamp(18px,2.2vw,24px);font-weight:600}
-.objs span{display:flex;flex-wrap:wrap;gap:4px;font-size:clamp(28px,4vw,44px);line-height:1.15}.objs span i{font-style:normal}.objs span b{width:18px}
-.tape{display:grid;grid-template-columns:auto auto auto;gap:8px 12px;align-items:center;font-size:clamp(18px,2.2vw,24px);font-weight:600}
-.tape .bx{display:flex}.tape .bx i{flex:none;font-style:normal;width:clamp(44px,6vw,66px);height:clamp(40px,5vw,54px);border:3px solid var(--ink);margin-left:-3px;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 22%,var(--card))}
-.tape .bx.r1 i{background:var(--wash)}.tape .bx.r2 i{background:color-mix(in srgb,var(--blue) 40%,var(--card))}.tape .bx b{white-space:nowrap}
-.tape .tot{grid-column:3;grid-row:1/span var(--n);align-self:stretch;display:flex;align-items:center;gap:10px}
-.tape .tot span{align-self:stretch;width:16px;border:3px solid var(--ink);border-left:0;border-radius:0 14px 14px 0}.tape .tot b{white-space:nowrap}
-.tape .note{grid-column:1/-1;color:var(--mute)}
-.rtab{border-collapse:collapse;font-size:clamp(20px,2.4vw,28px);font-weight:600}
-.rtab td,.rtab th{border:3px solid var(--ink);padding:6px 18px;min-width:64px;background:var(--card)}
-.rtab th{background:var(--wash);text-align:start}.rtab .qm{color:var(--blue-ink);background:color-mix(in srgb,var(--blue) 18%,var(--card))}
 /* clue card */
 .ov{position:fixed;inset:0;background:color-mix(in srgb,#2e2822 78%,transparent);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 .ov.on{display:flex}
@@ -177,46 +157,14 @@ button{font:inherit;cursor:pointer;min-height:44px;border-radius:14px;border:0;c
   </div>
 </div>
 <script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>
-<script>if(typeof THEMES==='undefined'){window.HUB_ART='';document.write('<script src="themes/themes.js"><\/script>')}else window.HUB_ART='https://tjeong211.github.io/class-hub/'</script>
+<script src="js/theme.js"></script>
+<script src="js/pic.js"></script>
 <script src="data/games.js"></script>
 <script src="data/pictures.js"></script>
-<script>
-/* Monthly theme: same colours and stickers as the Class Hub. The Class Hub's own themes.js and stickers are used when the Class Hub site can be reached; themes/ and doodles/ here are the backup copies. */
-{
-const PAPER='#FBF5EA';
-const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
-const toHex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
-const mixC=(a,b,t)=>{const A=hx(a),B=hx(b);return toHex(A.map((v,i)=>v*(1-t)+B[i]*t))};
-const lumC=h=>hx(h).map(v=>v/255).map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
-const ratio=(a,b)=>{const x=lumC(a),y=lumC(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
-const readable=(c,to,bgs,min)=>{for(let t=0;t<=1.0001;t+=.03){const k=mixC(c,to,t);if(bgs.every(b=>ratio(k,b)>=min))return k}return to};
-const ok=h=>/^#[0-9a-f]{6}$/i.test(h||'');
-const m=new Date().getMonth()+1;let TH=(typeof THEMES!=='undefined')&&THEMES[m];
-if(TH&&Array.isArray(TH.colors)&&TH.colors.length===6&&TH.colors.every(ok)){
- const [c1,c2,c3,c4,c5,c6]=TH.colors,r=document.documentElement.style,set=(k,v)=>r.setProperty(k,v);
- const card=mixC(PAPER,'#ffffff',.6);
- const dBg=mixC('#1b1815',c1,.10),dCard=mixC('#25211d',c1,.13),dSoft=mixC('#1b1815',c1,.22),dWash=mixC('#1b1815',c1,.32);
- set('--bg',`light-dark(${PAPER}, ${dBg})`);
- set('--card',`light-dark(${card}, ${dCard})`);
- set('--soft',`light-dark(${c6}, ${dSoft})`);
- set('--wash',`light-dark(${c5}, ${dWash})`);
- set('--line',`light-dark(${mixC(c3,PAPER,.3)}, ${mixC(c3,dBg,.6)})`);
- set('--mute',`light-dark(${readable('#6b6258','#000000',[c6,c5,PAPER,card],4.6)}, ${readable('#b6ab9e','#ffffff',[dWash,dSoft,dCard],4.6)})`);
- set('--blue',readable(c1,'#000000',['#ffffff'],4.6));
- set('--blue-ink',`light-dark(${readable(c1,'#000000',[c5,c6,PAPER,card],4.6)}, ${readable(c3,'#ffffff',[dWash,dSoft,dCard,dBg],4.6)})`);
- set('--wc',`0 12px 24px -16px light-dark(${mixC(c3,'#000000',.15)}, #000000), 0 3px 0 -1px light-dark(${mixC(c4,PAPER,.45)}, ${mixC(c3,dBg,.82)})`);
- set('--blob1',`light-dark(${c5}c0, ${mixC(c5,dBg,.55)}66)`);
- set('--blob2',`light-dark(${c4}55, ${mixC(c4,dBg,.55)}44)`);
- const pic=(id,f)=>{const el=document.getElementById(id);if(el&&/^[a-z0-9][a-z0-9-]*\.png$/.test(f||''))el.innerHTML=`<img class="stk" src="${window.HUB_ART||''}doodles/${f}" alt="" data-f="${f}">`;const im=el.firstChild;im.onerror=()=>{if(window.HUB_ART&&!im.dataset.local){im.dataset.local=1;im.src='doodles/'+f}else im.remove()}};
- pic('heroPic',TH.scene&&TH.scene[0]);pic('topPic',TH.doodles&&TH.doodles[0]);
-}
-}
-</script>
 <script>
 {
 let G,GID,CATS,FINAL,KEY,N,VALS,st;
 const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fr=s=>esc(s).replace(/(\d+ )?(\d+)\/(\d+)/g,(m,w,a,b)=>`<span class="mx">${w||''}<span class="frac"><span>${a}</span><span>${b}</span></span></span>`);
 const rdd=()=>Math.floor(Math.random()*CATS.length)*N+2+Math.floor(Math.random()*(N-2));
 const fresh=()=>({used:[],dd:rdd(),teams:[1,2,3,4].map(k=>({n:`Team ${k}`,s:0}))});
@@ -247,41 +195,6 @@ function ring(){try{if(!actx)return;(SOUNDS[snd]||SOUNDS.bell)(actx.currentTime)
 const fmt=n=>`${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`;
 function stopT(){clearInterval(timer);timer=null;document.querySelectorAll('.bTime').forEach(b=>{b.textContent=fmt(+b.dataset.s);b.classList.remove('run','done')})}
 
-/* Draws a question picture from data/pictures.js as SVG/HTML. */
-function pic(s){
-  if(!s)return'';
-  if(s.t==='objs')return`<div class="objs">${s.r.map(r=>{let h='';for(let k=1;k<r.length;k+=2)h+=`<i>${r[k]}</i>`.repeat(r[k+1])+(k+2<r.length?'<b></b>':'');return`<div>${esc(r[0])}</div><span>${h}</span>`}).join('')}</div>`;
-  if(s.t==='table')return`<table class="rtab">${s.r.map(r=>`<tr>${r[0]!==''?`<th>${esc(r[0])}</th>`:''}${r.slice(1).map(v=>`<td${v==='?'?' class="qm"':''}>${esc(String(v))}</td>`).join('')}</tr>`).join('')}</table>`;
-  if(s.t==='tape'){let h='';s.r.forEach((r,k)=>{const tx=r[2]||[];h+=`<div style="grid-row:${k+1};grid-column:1">${esc(r[0])}</div><div class="bx r${k%3}" style="grid-row:${k+1};grid-column:2">${Array.from({length:r[1]},(_,j)=>`<i>${esc(tx[j]||'')}</i>`).join('')}${r[3]?`<b style="margin-left:12px;align-self:center">${esc(r[3])}</b>`:''}</div>`});
-    if(s.tot)h+=`<div class="tot" style="--n:${s.r.length}"><span></span><b>total ${esc(s.tot)}</b></div>`;if(s.note)h+=`<div class="note">${esc(s.note)}</div>`;return`<div class="tape">${h}</div>`}
-  if(s.t==='hgrid'){let g='';for(let k=0;k<100;k++){const x=(k%10)*26,y=Math.floor(k/10)*26;g+=`<rect class="sh ${k<s.n?'f1':'f9'}" style="stroke-width:1.5" x="${x+2}" y="${y+2}" width="26" height="26"/>`}
-    return`<svg viewBox="0 0 264 264" width="264" role="img" aria-label="hundred grid">${g}<rect class="sh f0" x="2" y="2" width="260" height="260"/></svg>`}
-  if(s.t==='fbar'){const w=s.w,ww=Math.min(560/w,180),p=s.p,cw=ww/p,H=56;let g='',k=0,cls=['f1','f2','f3'];const run=[];(s.s||[]).forEach((n,j)=>{for(let q=0;q<n;q++)run.push(cls[j%3])});
-    for(let a=0;a<w;a++){for(let b=0;b<p;b++){g+=`<rect class="sh ${run[k]||'f9'}" style="stroke-width:1.5" x="${4+a*ww+b*cw}" y="4" width="${cw}" height="${H}"/>`;k++}g+=`<rect class="sh f0" x="${4+a*ww}" y="4" width="${ww}" height="${H}"/>`}
-    if(s.l)g+=`<text x="${4+w*ww/2}" y="${H+36}" text-anchor="middle">${esc(s.l)}</text>`;
-    return`<svg viewBox="0 0 ${w*ww+8} ${H+(s.l?48:10)}" width="${w*ww+8}" role="img" aria-label="fraction bar">${g}</svg>`}
-  if(s.t==='bars'){const mx=Math.max(...s.r.map(r=>r[1])),L=150,BW=420;let g='';s.r.forEach((r,k)=>{const y=6+k*62,w=Math.max(8,r[1]/mx*BW);
-      g+=`<text x="${L-12}" y="${y+33}" text-anchor="end">${esc(r[0])}</text><rect class="sh ${k%2?'f2':'f1'}" x="${L}" y="${y}" width="${w}" height="46" rx="6"/><text x="${L+w+10}" y="${y+33}">${esc(r[2])}</text>`});
-    return`<svg viewBox="0 0 ${L+BW+130} ${s.r.length*62+8}" width="${L+BW+130}" role="img" aria-label="bar comparison">${g}</svg>`}
-  if(s.t==='dnl'){const L=130,W=480,mx=s.m,X=v=>L+v/mx*W,y1=60,y2=130;let g=`<text x="${L-16}" y="${y1+8}" text-anchor="end">${esc(s.a)}</text><text x="${L-16}" y="${y2+8}" text-anchor="end">${esc(s.b)}</text>`;
-    g+=`<line class="sh" x1="${L}" y1="${y1}" x2="${L+W+20}" y2="${y1}"/><line class="sh" x1="${L}" y1="${y2}" x2="${L+W+20}" y2="${y2}"/>`;
-    let la=-99;s.p.forEach(([v,a,b])=>{const x=X(v),tx=Math.max(x,la+50);la=tx;g+=`<line class="sh" x1="${x}" y1="${y1-10}" x2="${x}" y2="${y1+10}"/><line class="sh" x1="${x}" y1="${y2-10}" x2="${x}" y2="${y2+10}"/><line class="ds" x1="${x}" y1="${y1+12}" x2="${x}" y2="${y2-12}"/>`;
-      g+=`<text x="${tx}" y="${y1-20}" text-anchor="middle"${a==='?'?' class="qm"':''}>${esc(a)}</text><text x="${tx}" y="${y2+40}" text-anchor="middle"${b==='?'?' class="qm"':''}>${esc(b)}</text>`});
-    return`<svg viewBox="0 0 ${L+W+60} 185" width="${L+W+60}" role="img" aria-label="double number line">${g}</svg>`}
-  const all=[];s.s.forEach(([p])=>all.push(...p));(s.d||[]).forEach(p=>all.push(...p));
-  let x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0])),y0=Math.min(...all.map(p=>p[1])),y1=Math.max(...all.map(p=>p[1]));
-  if(s.g){x0=Math.floor(x0)-1;x1=Math.ceil(x1)+1;y0=Math.floor(y0)-1;y1=Math.ceil(y1)+1}
-  const W=x1-x0||1,H=y1-y0||1,k=Math.min(560/W,280/H,s.g?46:1e9),pad=s.g?0:60,pw=W*k+2*pad,ph=H*k+2*pad;
-  const X=x=>(pad+(x-x0)*k).toFixed(1),Y=y=>(pad+(y1-y)*k).toFixed(1),pts=p=>p.map(q=>X(q[0])+','+Y(q[1])).join(' ');
-  let g='';
-  if(s.g){for(let x=x0;x<=x1;x++)g+=`<line class="gr" x1="${X(x)}" y1="${Y(y0)}" x2="${X(x)}" y2="${Y(y1)}"/>`;for(let y=y0;y<=y1;y++)g+=`<line class="gr" x1="${X(x0)}" y1="${Y(y)}" x2="${X(x1)}" y2="${Y(y)}"/>`}
-  s.s.forEach(([p,f])=>g+=`<polygon class="sh f${f}" points="${pts(p)}"/>`);
-  (s.d||[]).forEach(p=>g+=`<polyline class="ds" points="${pts(p)}"/>`);
-  (s.r||[]).forEach(([x,y,a,b])=>{const px=+X(x),py=+Y(y),m=14;g+=`<polyline class="ra" points="${px+a*m},${py} ${px+a*m},${py-b*m} ${px},${py-b*m}"/>`});
-  (s.l||[]).forEach(([x,y,t,d])=>{let px=+X(x),py=+Y(y),a='middle';if(d==='b')py+=30;else if(d==='t')py-=12;else if(d==='l'){px-=10;a='end';py+=7}else if(d==='r'){px+=10;a='start';py+=7}else py+=7;
-    g+=`<text x="${px}" y="${py}" text-anchor="${a}">${esc(t)}</text>`});
-  return`<svg viewBox="0 0 ${pw.toFixed(0)} ${ph.toFixed(0)}" width="${pw.toFixed(0)}" role="img" aria-label="picture for the question">${g}</svg>`;
-}
 function open(i){
   const fin=i==='F',c=fin?null:CATS[Math.floor(i/N)],r=fin?0:i%N,item=fin?FINAL:c.qs[r];
   const dd=!fin&&i===st.dd,val=fin?0:VALS[r]*(dd?2:1);

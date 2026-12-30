@@ -1,0 +1,21 @@
+/* question pictures (data/pictures.js) */
+.fig{margin:14px auto 0;display:flex;justify-content:center}.fig:empty{display:none}
+.fig svg{max-width:100%;height:auto;max-height:40vh;overflow:visible}
+.fig .f1{fill:color-mix(in srgb,var(--blue) 22%,var(--card))}.fig .f2{fill:var(--wash)}.fig .f3{fill:color-mix(in srgb,var(--blue) 40%,var(--card))}.fig .f9{fill:var(--bg)}
+.fig .sh{stroke:var(--ink);stroke-width:3;stroke-linejoin:round}.fig .f0{fill:none}
+.fig .gr{stroke:color-mix(in srgb,var(--ink) 18%,transparent);stroke-width:1.5}
+.fig .ds{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-dasharray:8 6}
+.fig text.qm{fill:var(--blue-ink);font-size:28px}
+.fig .ra{fill:none;stroke:var(--ink);stroke-width:2}
+.fig text{font:600 24px Lexend,system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:6px;stroke-linejoin:round}
+.objs{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;align-items:center;text-align:start;font-size:clamp(18px,2.2vw,24px);font-weight:600}
+.objs span{display:flex;flex-wrap:wrap;gap:4px;font-size:clamp(28px,4vw,44px);line-height:1.15}.objs span i{font-style:normal}.objs span b{width:18px}
+.tape{display:grid;grid-template-columns:auto auto auto;gap:8px 12px;align-items:center;font-size:clamp(18px,2.2vw,24px);font-weight:600}
+.tape .bx{display:flex}.tape .bx i{flex:none;font-style:normal;width:clamp(44px,6vw,66px);height:clamp(40px,5vw,54px);border:3px solid var(--ink);margin-left:-3px;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 22%,var(--card))}
+.tape .bx.r1 i{background:var(--wash)}.tape .bx.r2 i{background:color-mix(in srgb,var(--blue) 40%,var(--card))}.tape .bx b{white-space:nowrap}
+.tape .tot{grid-column:3;grid-row:1/span var(--n);align-self:stretch;display:flex;align-items:center;gap:10px}
+.tape .tot span{align-self:stretch;width:16px;border:3px solid var(--ink);border-left:0;border-radius:0 14px 14px 0}.tape .tot b{white-space:nowrap}
+.tape .note{grid-column:1/-1;color:var(--mute)}
+.rtab{border-collapse:collapse;font-size:clamp(20px,2.4vw,28px);font-weight:600}
+.rtab td,.rtab th{border:3px solid var(--ink);padding:6px 18px;min-width:64px;background:var(--card)}
+.rtab th{background:var(--wash);text-align:start}.rtab .qm{color:var(--blue-ink);background:color-mix(in srgb,var(--blue) 18%,var(--card))}
