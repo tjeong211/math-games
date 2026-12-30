@@ -26,8 +26,9 @@ works through its own list of questions, one student at a time:
 
 - Every student answers on their own turn, in join order, and the turns go around the team again.
 - Typed answers, so guessing doesn't work.
-- Uses the existing question bank (`data/games.js`, 5 units × Beginner/Intermediate/Expert)
-  and its pictures (`data/pictures.js`).
+- Lots of practice: questions are made fresh with new numbers every time, using the question
+  types from the Jeopardy games (5 units × Beginner/Intermediate/Expert). A class can play many
+  times and keep seeing new numbers.
 - Works on the students' school iPads and on the teacher's computer at the projector.
 - Same look as the Jeopardy site and the Class Hub: cream paper, monthly theme, Fredoka/Lexend.
 
@@ -48,6 +49,12 @@ works through its own list of questions, one student at a time:
   projector within about a second.
 
 ## Approaches considered
+
+Questions: (a) **generate them live on the teacher screen, chosen** (endless new numbers, the
+point of the game is lots of practice); (b) pre-make a fixed bank of, say, 20 versions per type
+with a script (easy to print, but students would start to see repeats).
+
+Connection:
 
 1. **Google Firebase (Cloud Firestore), chosen.** A free live database from Google. The game
    pages stay on GitHub Pages. Updates arrive in under a second. The teacher sets it up once
@@ -80,7 +87,8 @@ iPad-to-computer (peer-to-peer) links, which school networks often block.
    A student who joins late goes to the smaller team, at the end of its order.
 3. **Play:** the teacher presses Start. Each team's first student gets question 1 of that team's
    list. Both teams get the same question order, picked at random from the chosen game when the
-   game starts. Then each team goes at its own speed.
+   game starts. Then each team goes at its own speed. Both teams get the same question types in
+   the same order, with different numbers, so the race is fair.
    - Student iPad, my turn: the category, the question, its picture if there is one, a large
      answer box and a Submit button. Wrong answer: the box shakes, "Try again", and Submit is
      locked for 2 seconds.
@@ -91,13 +99,28 @@ iPad-to-computer (peer-to-peer) links, which school networks often block.
 4. **End:** a winner screen. "Play again" keeps the teams. "Finish" deletes the game data.
    Games left open are deleted automatically after 24 hours.
 
+### Question generators (new numbers every time)
+
+- Each Jeopardy question becomes a **question type**: the same wording and strategy, with
+  numbers picked at random within limits that fit the level. For example, "A parallelogram has a
+  base of b cm and a height of h cm. What is its area?" uses b, h from 2–12 for Beginner and
+  decimals or fractions for Expert. Each type is a small piece of code that makes the question,
+  its picture (same picture kinds as Jeopardy) and the answer.
+- Numbers are chosen so the answer is clean for the level. For example, Beginner divisions come
+  out even, percent questions use friendly percents, and a decimal answer has at most 2–3 places.
+- Types are grouped like the Jeopardy board: unit → level → category (the unit's lessons). The
+  teacher picks a unit and level; the game mixes types from all six categories, easy to hard.
+- Only types with one answer a student can type are used. That leaves out concept questions
+  ("What is surface area?") and two-part answers ("12 bags · 3 apples and 4 oranges each").
+- **Checking with code:** an automatic test runs every type thousands of times. Each time it
+  works out the answer a second way, checks the answer is clean, checks the picture (for example
+  a shape's area), and checks that the accepted answers below are marked right.
+- The generators run only on the teacher screen. The student page never gets them, because
+  they contain the answers.
+
 ### Answer checking (on the teacher screen only)
 
-- Only questions with one answer that a student can type are used. That leaves out concept
-  questions ("What is surface area?") and two-part answers ("12 bags · 3 apples and 4 oranges
-  each"). About 550 of the 630 questions qualify.
-- Each usable question gets a list of accepted answers, made by a script and checked with code
-  (the same rule as for Jeopardy answers). For example, `$12` accepts 12, 12.0, 12.00 and $12;
+- Each question comes with a list of accepted answers. For example, `$12` accepts 12, 12.0, 12.00 and $12;
   `3/2 or 1 1/2` accepts 3/2, 1 1/2 and 1.5; `3 : 7` accepts 3:7 and 3 : 7; `12 R4` accepts
   12 R4 and 12r4. Units are optional: "8" and "8 cm" are both right for "8 cm²".
 - A student types into a normal text box (numbers, `/`, `.`, `:`, `$`, `%`, `R`). Before checking,
@@ -137,6 +160,13 @@ into a file Claude names. Claude provides the security rules to paste.
 - Touch targets ≥ 44 px, dark mode, `prefers-reduced-motion` (rope moves without animation).
 - Free Firebase plan (the Spark plan, which needs no credit card). One class of about 30 players
   is far inside its limits.
+
+## Order of work
+
+The game itself (both screens, Firebase, rope, joining) plus the question types for **Unit 5**,
+the current unit, come first. Units 1–4 follow one unit at a time. Each unit is about 60–90
+question types across the three levels. A unit without types yet shows "Coming soon", like
+Jeopardy.
 
 ## First step before building the game
 
