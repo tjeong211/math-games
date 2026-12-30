@@ -42,6 +42,8 @@ export function startGame(game, deck, makeQ, now) {
 export function applySub(game, sub, answerFor, now, makeQ) {
   const { team, qn, uid } = sub;
   if (game.status !== 'playing' || !TEAMS.includes(team)) return null;
+  // Time is up. 'now', not sub.at: startedAt is on the host's clock, sub.at on the server's.
+  if (winner(game, now)) return null;
   if (qn !== game.cur[team].qn || uid !== game.turn[team]) return null;
 
   const at = ms(sub.at) ?? now;

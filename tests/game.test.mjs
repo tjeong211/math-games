@@ -177,6 +177,19 @@ test('paused time does not count', () => {
   assert.equal(game.pausedAt, null);
   assert.equal(elapsedMs(game, T0 + 10_000), 2000);
   assert.equal(resume(game, T0), null);
+  game = apply(game, pause(game, T0 + 10_000));
+  game = apply(game, resume(game, T0 + 13_000));
+  assert.equal(game.pausedMs, 11_000);
+  assert.equal(elapsedMs(game, T0 + 14_000), 3000);
+});
+
+test('a sub processed after time is up is ignored, by the host clock', () => {
+  const game = playing();
+  const end = T0 + 600_000;
+  const s = sub(game, 'A'); // server time says early; only 'now' counts
+  assert.equal(applySub(game, s, answerFor, end, makeQ), null);
+  assert.equal(applySub(game, s, answerFor, 9e9, makeQ), null);
+  assert.equal(applySub(game, s, answerFor, end - 1, makeQ).rope, 1);
 });
 
 test('winner: margin, time out by rope sign, tie', () => {
