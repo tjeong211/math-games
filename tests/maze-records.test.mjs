@@ -50,6 +50,17 @@ test('an ID hash is stable, ignores spaces around the ID and differs by salt', a
   assert.equal(a, createHash('sha256').update('salt1:000123').digest('hex'));
 });
 
+test('ID hashes ignore letter case; leading zeros still count', async () => {
+  const a = await hashId('salt1', 'AB0123');
+  assert.equal(await hashId('salt1', 'ab0123'), a);
+  assert.equal(await hashId('salt1', ' Ab0123 '), a);
+  const { createHash } = await import('node:crypto');
+  assert.equal(a, createHash('sha256').update('salt1:ab0123').digest('hex'), 'what maze/join.js sends: salt:id lower-cased');
+  assert.notEqual(await hashId('salt1', '123'), await hashId('salt1', '000123'));
+  // The same ID in another case is a repeated ID.
+  assert.deepEqual(parseRoster('Panda, AB0123\nKoala, ab0123').errors, [{ line: 2, msg: 'This ID is already on line 1.' }]);
+});
+
 test('student keys are random 12-character ids', () => {
   const keys = Array.from({ length: 200 }, studentKey);
   assert.ok(keys.every((k) => /^[a-z0-9]{12}$/.test(k)));

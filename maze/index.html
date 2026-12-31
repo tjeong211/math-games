@@ -122,6 +122,7 @@
         <h2>Paste a list</h2>
         <p class="hint">One student per line: <b>Name, ID</b>, or two columns copied from a spreadsheet. A name already here gets the new ID. IDs are scrambled before saving and cannot be shown again.</p>
         <textarea id="paste" rows="7" placeholder="Panda, 000123&#10;Koala, 000124" autocomplete="off" spellcheck="false" aria-label="Student list"></textarea>
+        <p class="hint">Keep leading zeros: 000123 is not 123. If a spreadsheet dropped them, format the ID column as text and copy it again. Capital and small letters count as the same.</p>
         <button class="btn primary" id="bPaste">Save list</button>
       </form>
       <form class="panel" id="addForm">

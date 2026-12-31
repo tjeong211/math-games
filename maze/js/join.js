@@ -242,7 +242,7 @@ $('fId').addEventListener('submit', async (e) => {
   render();
   setTimeout(() => { if (sending === mine) { mine.slow = true; render() } }, CHECK_WAIT);
   try {
-    mine.hash = await sha256(`${game.salt}:${id}`);
+    mine.hash = await sha256(`${game.salt}:${id.toLowerCase()}`); // as records.js hashId: case does not count
     if (sending !== mine) return; // "Pick your name again" meanwhile
     if (!me) await makePlayer(mine);
     await makeAuth(mine);

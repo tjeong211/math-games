@@ -23,17 +23,18 @@ export function parseRoster(text) {
     if (!/^[A-Za-z0-9]{3,12}$/.test(id)) return fail('The ID must be 3-12 letters or numbers.');
     const lower = name.toLowerCase();
     if (names.has(lower)) return fail(`This name is already on line ${names.get(lower)}.`);
-    if (ids.has(id)) return fail(`This ID is already on line ${ids.get(id)}.`);
+    if (ids.has(id.toLowerCase())) return fail(`This ID is already on line ${ids.get(id.toLowerCase())}.`);
     names.set(lower, line);
-    ids.set(id, line);
+    ids.set(id.toLowerCase(), line);
     students.push({ name, id });
   });
   return { students, errors };
 }
 
-// The only form of a student ID that is ever stored.
+// The only form of a student ID that is ever stored. Letter case does not count ("ab12" = "AB12");
+// maze/join.js hashes the same way.
 export async function hashId(salt, id) {
-  const bytes = new TextEncoder().encode(`${salt}:${id.trim()}`);
+  const bytes = new TextEncoder().encode(`${salt}:${id.trim().toLowerCase()}`);
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
 }
