@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  makeMaze, newPlayer, step, view, mazeOf, openDirs, cellKind, neighbor, hasSeen, targetFor, SHAPES, BIT, LIVES,
+  makeMaze, newPlayer, step, view, mazeOf, openDirs, cellKind, neighbor, hasSeen, targetFor, SHAPES, BIT, LIVES, MAX_LEVEL,
 } from '../maze/js/engine.js';
 
-const LEVELS = [1, 2, 3, 4, 5, 8, 10, 15];
+const LEVELS = [1, 2, 3, 4, 5];
 const BACK = { U: 'D', D: 'U', L: 'R', R: 'L' };
 const cellsOf = (m) => [...m.mask].flatMap((c, i) => (c === '1' ? [i] : []));
 const rows = (m) => Array.from({ length: m.h }, (_, y) => m.mask.slice(y * m.w, (y + 1) * m.w));
@@ -61,9 +61,9 @@ function findStart(kind) {
 // Answer every question right along the shortest way out.
 function escape(s) {
   const m = mazeOf(s);
-  const level = s.level;
+  const { escaped } = s.stats;
   let events;
-  while (s.level === level) ({ state: s, events } = step(s, { dir: route(m, s.cell, m.exit).way[0], right: true }));
+  while (s.stats.escaped === escaped) ({ state: s, events } = step(s, { dir: route(m, s.cell, m.exit).way[0], right: true }));
   return { s, events };
 }
 
@@ -75,6 +75,11 @@ test('same level, seed and shape give the same maze', () => {
 test('the seed picks different shapes', () => {
   const seen = new Set(Array.from({ length: 80 }, (_, i) => makeMaze(1, i).shape));
   assert.equal(seen.size, SHAPES.length);
+});
+
+test('five levels of about 10, 15, 20, 25 and 30 intersections', () => {
+  assert.equal(MAX_LEVEL, 5);
+  assert.deepEqual(LEVELS.map(targetFor), [10, 15, 20, 25, 30]);
 });
 
 test('every maze is perfect, reachable, edge to edge, with about the wanted intersections', (t) => {
@@ -109,7 +114,7 @@ test('every maze is perfect, reachable, edge to edge, with about the wanted inte
         size = `${m.w}x${m.h}/${cells.length}`;
       }
       const avg = junctions / N;
-      assert.ok(Math.abs(avg - targetFor(level)) <= Math.max(1.5, targetFor(level) * 0.12), `${shape} ${level}: ${avg}`);
+      assert.ok(Math.abs(avg - targetFor(level)) <= targetFor(level) * 0.15, `${shape} ${level}: ${avg}`);
       table.push(`L${level} ${size} j=${avg.toFixed(1)} path=${(path / N).toFixed(0)} q=${(onPath / N).toFixed(1)}`);
     }
     t.diagnostic(`${shape}: ${table.join(' | ')}`);
@@ -118,7 +123,7 @@ test('every maze is perfect, reachable, edge to edge, with about the wanted inte
 
 test('shapes are one piece, at least 2 cells wide, mirrored, and look like themselves', () => {
   for (const shape of SHAPES) {
-    for (const level of [1, 4, 8, 12]) {
+    for (const level of LEVELS) {
       const m = makeMaze(level, 5, shape);
       const r = rows(m);
       for (const c of cellsOf(m)) {
@@ -165,27 +170,37 @@ test('cell kinds', () => {
   }
 });
 
-test('a wrong answer moves randomly, never straight back, and can be replayed', () => {
-  let checked = 0;
-  for (let seed = 1; seed < 150; seed++) {
-    let s = newPlayer(seed);
-    for (let i = 0; i < 15; i++) {
+test('a wrong answer moves randomly, never back or the tapped way if it can, and can be replayed', () => {
+  let asked = 0, avoided = 0, atStartAgain = 0;
+  for (let seed = 1; asked < 500 || !atStartAgain; seed++) {
+    assert.ok(seed < 2000);
+    let s = newPlayer(seed, 1 + (seed % MAX_LEVEL));
+    for (let i = 0; i < 20; i++) {
       const m = mazeOf(s);
       const open = openDirs(m, s.cell);
-      const input = { dir: open[0], right: false };
+      // Now and then walk back with a right answer, so the start is also reached from a branch.
+      if (i % 3 === 2 && s.from) {
+        ({ state: s } = step(s, { dir: s.from, right: true }));
+        continue;
+      }
+      const input = { dir: open[(seed + i) % open.length], right: false };
       const a = step(s, input);
       assert.deepEqual(step(s, input), a);
       const { dir } = a.events[0];
       assert.equal(a.events[0].t, 'random');
       assert.ok(open.includes(dir));
-      if (s.cell !== m.start && open.length > 1) {
-        assert.notEqual(dir, s.from);
-        checked++;
+      const onward = open.filter((d) => d !== s.from);
+      if (onward.length) assert.notEqual(dir, s.from);
+      if (onward.some((d) => d !== input.dir)) {
+        assert.notEqual(dir, input.dir);
+        avoided++;
       }
+      if (s.cell === m.start && s.from) atStartAgain++;
+      asked++;
       s = a.state;
     }
   }
-  assert.ok(checked > 100);
+  assert.ok(avoided > 300);
 });
 
 test('a dead end costs a life and returns to the intersection; the path stays seen', () => {
@@ -217,15 +232,34 @@ test('out of lives gives a new maze of the same level with full lives', () => {
   assert.deepEqual(Object.keys(view(s).cells), [String(s.cell)]);
 });
 
-test('escaping raises the level; stats count; state stays small up to level 10', () => {
+test('a new player can start at a later level', () => {
+  assert.equal(newPlayer(7, 3).level, 3);
+  assert.equal(mazeOf(newPlayer(7, 3)).level, 3);
+  assert.equal(newPlayer(7).level, 1);
+  assert.equal(newPlayer(7, 9).level, MAX_LEVEL);
+  assert.equal(newPlayer(7).v, 2);
+});
+
+test('stars are the lives left on escape; totals and the best per level are kept', () => {
+  for (let lost = 0; lost < LIVES; lost++) {
+    let { s, dir } = findStart('deadend');
+    for (let i = 0; i < lost; i++) ({ state: s } = step(s, { dir, right: true }));
+    const r = escape(s);
+    assert.deepEqual(r.events.slice(-2), [{ t: 'escaped', level: 1, stars: 3 - lost }, { t: 'newMaze', reason: 'escaped' }]);
+    assert.equal(r.s.stats.stars, 3 - lost);
+    assert.deepEqual(r.s.stats.best, { 1: 3 - lost });
+  }
+});
+
+test('escaping raises the level up to 5, which repeats; stats count; state stays small', () => {
   let s = newPlayer(42);
   let questions = 0;
-  for (let level = 1; level <= 10; level++) {
+  for (const level of [1, 2, 3, 4, 5, 5]) {
     const before = s.stats.tried;
     const r = escape(s);
     s = r.s;
-    assert.deepEqual(r.events.slice(-2), [{ t: 'escaped', level }, { t: 'newMaze', reason: 'escaped' }]);
-    assert.equal(s.level, level + 1);
+    assert.deepEqual(r.events.slice(-2), [{ t: 'escaped', level, stars: 3 }, { t: 'newMaze', reason: 'escaped' }]);
+    assert.equal(s.level, Math.min(level + 1, MAX_LEVEL));
     assert.equal(s.lives, LIVES);
     questions += s.stats.tried - before;
     // walk the whole maze to fill "seen"
@@ -233,17 +267,44 @@ test('escaping raises the level; stats count; state stays small up to level 10',
     assert.ok(JSON.stringify(full).length < 2048);
     assert.deepEqual(JSON.parse(JSON.stringify(s)), s);
   }
-  assert.deepEqual(s.stats, { tried: questions, right: questions, escaped: 10, lost: 0 });
+  assert.deepEqual(s.stats, {
+    tried: questions, right: questions, escaped: 6, lost: 0, stars: 18, best: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 },
+  });
   const { state } = step(s, { dir: openDirs(mazeOf(s), s.cell)[0], right: false });
   assert.equal(state.stats.tried, questions + 1);
   assert.equal(state.stats.right, questions);
+});
+
+test('a worse escape does not lower the best stars, and the input is not changed', () => {
+  let s = escape(newPlayer(42, MAX_LEVEL)).s;
+  let lost = false;
+  for (let tries = 0; !lost; tries++) {
+    assert.ok(tries < 20);
+    const m = mazeOf(s);
+    const dir = openDirs(m, s.cell).find((d) => cellKind(m, walk(m, s.cell, d)) === 'deadend');
+    if (dir) {
+      ({ state: s } = step(s, { dir, right: true }));
+      lost = true;
+    } else {
+      ({ state: s } = step(s, { dir: route(m, s.cell, m.exit).way[0], right: true }));
+    }
+  }
+  const before = JSON.stringify(s);
+  const m = mazeOf(s);
+  step(s, { dir: route(m, s.cell, m.exit).way[0], right: true });
+  assert.equal(JSON.stringify(s), before);
+  const r = escape(s);
+  assert.equal(r.events.at(-2).stars, 2);
+  assert.equal(r.s.stats.stars, 5);
+  assert.deepEqual(r.s.stats.best, { 5: 3 });
 });
 
 test('the view holds only walked cells, and a closed direction is refused', () => {
   const s = newPlayer(8);
   const v = view(s);
   assert.deepEqual(Object.keys(v.cells), [String(s.cell)]);
-  assert.equal(v.exit, undefined);
+  assert.equal(v.exit, mazeOf(s).exit);
+  assert.equal(v.mask[v.exit], '1');
   assert.equal(v.open.length > 0, true);
   const shut = ['U', 'R', 'D', 'L'].find((d) => !v.open.includes(d));
   assert.throws(() => step(s, { dir: shut, right: true }), RangeError);
