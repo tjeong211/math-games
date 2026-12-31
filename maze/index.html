@@ -13,11 +13,12 @@
 <link rel="stylesheet" href="css/maze.css">
 </head>
 <body>
-<!-- Teacher screen: rosters, records and (soon) the game. Never link it from the student Class Hub. -->
+<!-- Teacher screen: rosters, records and the game (the referee: it holds the answers). Never link it from the student Class Hub. -->
 <header class="hero" id="hero"><div class="in"><div class="txt"><a class="btn home" href="../index.html">← Games</a><h1>Math Maze</h1><p>Answer at every turn. Find the way out.</p></div><div class="pic" id="heroPic"></div></div></header>
 <header class="top" id="top" hidden>
   <div class="ttl"><div class="pic" id="topPic"></div><div><h1 id="topTitle"></h1><p id="topSub">Math Maze</p></div></div>
-  <a class="btn" href="#home">← Maze home</a>
+  <div class="clock" id="clock" hidden><span class="lbl">Time left</span><b id="timer">40:00</b></div>
+  <a class="btn" id="bBack" href="#home">← Maze home</a>
 </header>
 <p class="msg" id="msg" role="status" hidden></p>
 
@@ -30,7 +31,7 @@
   <nav class="cards" aria-label="Math Maze">
     <a class="card main" id="bNew" href="#setup">
       <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20 6H6v36h36V6H28M6 18h12v12h12M30 6v12h12M18 42V30M30 30v12"/></svg>
-      <b>New game</b><small>Coming next</small></a>
+      <b id="newTitle">New game</b><small id="newSub">Pick a topic and a class</small></a>
     <a class="card" id="bClasses" href="#classes">
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="18" cy="16" r="7"/><path d="M5 40c0-8 5-13 13-13s13 5 13 13M31 10a7 7 0 0 1 0 13M35 28c5 2 8 6 8 12"/></svg>
       <b>Classes</b><small>Rosters and student IDs</small></a>
@@ -41,7 +42,56 @@
 </section>
 
 <section class="screen wide" id="setup" hidden>
-  <div class="panel"><h2>Coming next</h2><p>Starting a maze game is not ready yet. You can already add your classes, so they are ready for the first game.</p></div>
+  <div class="step"><h2>1. Choose a topic</h2><div class="topics" id="topics"></div></div>
+  <div class="step"><h2>2. Choose a class</h2><div class="seg classes" id="classPick"></div></div>
+  <div class="step opts">
+    <div><h2>3. Time</h2>
+      <div class="stepper" role="group" aria-label="Minutes"><button class="btn" id="tDown" type="button" aria-label="Less time">−</button><output id="tVal">40</output><button class="btn" id="tUp" type="button" aria-label="More time">+</button></div>
+      <small class="hint">minutes (35–45)</small></div>
+    <div><h2>4. Goal</h2>
+      <div class="stepper" role="group" aria-label="Goal"><button class="btn" id="gDown" type="button" aria-label="Lower goal">−</button><output id="gVal">20</output><button class="btn" id="gUp" type="button" aria-label="Higher goal">+</button></div>
+      <small class="hint">right answers for a grade of 100%</small></div>
+  </div>
+  <button class="go" id="bCreate" type="button">Create game</button>
+</section>
+
+<section class="screen wide" id="lobby" hidden>
+  <div class="lobby">
+    <div class="joinbox mz">
+      <div class="qr" id="qr" role="img" aria-label="QR code to join"></div>
+      <p class="lbl">Game code</p>
+      <p class="code" id="code"></p>
+      <p class="link" id="link"></p>
+    </div>
+    <div class="panel names">
+      <h2>Joined <span class="n" id="joinCount"></span></h2>
+      <p class="hint">Students pick their name and type their student ID.</p>
+      <div class="alerts" id="alertsL"></div>
+      <ul class="chips" id="chips"></ul>
+    </div>
+  </div>
+  <div class="row center"><button class="go" id="bStart" type="button">Start</button><button class="btn big warn" id="bCancel" type="button">Cancel game</button></div>
+</section>
+
+<section class="screen wide" id="board" hidden>
+  <div class="totals" id="totals"></div>
+  <div class="alerts" id="alertsB"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="row center tools"><button class="btn warn" id="bEnd" type="button">End game</button></div>
+</section>
+
+<section class="screen wide" id="end" hidden>
+  <div class="endhead">
+    <h2 class="winner" id="endTitle">Time’s up!</h2>
+    <div class="totals" id="endTotals"></div>
+  </div>
+  <div class="bar">
+    <span class="grow note" id="saveNote" role="status"></span>
+    <button class="btn" id="bEndCopy" type="button">Copy table</button>
+    <button class="btn primary" id="bDone" type="button">Done</button>
+  </div>
+  <div class="sheet"><table class="rec endt" id="endTable"><thead><tr><th class="name" scope="col">Name</th><th scope="col">Right</th><th scope="col">Tried</th><th scope="col">Escapes</th><th scope="col">Stars</th><th scope="col">Level</th><th scope="col">Grade</th></tr></thead><tbody></tbody></table></div>
+  <textarea id="endCopyBox" rows="6" readonly hidden aria-label="Table to copy"></textarea>
 </section>
 
 <section class="screen wide" id="classes" hidden>

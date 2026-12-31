@@ -3,11 +3,12 @@ import { initFirebase, signInTeacher, signInWithCredential, signOut, GoogleAuthP
 import { $, msg, report } from './ui.js';
 import { initClasses } from './classes.js';
 import { initRecords } from './records-view.js';
+import { initGame } from './host-game.js';
 
 const params = new URLSearchParams(location.search);
 const EMU = location.hostname === 'localhost' || params.get('emu') === '1';
-const SCREENS = ['signin', 'home', 'setup', 'classes', 'klass', 'records'];
-let db, auth, ready = false, routes;
+const SCREENS = ['signin', 'home', 'setup', 'lobby', 'board', 'end', 'classes', 'klass', 'records'];
+let db, auth, ready = false, routes, game;
 
 export function show(id, title = '') {
   for (const s of SCREENS) $(s).hidden = s !== id;
@@ -15,6 +16,9 @@ export function show(id, title = '') {
   $('hero').hidden = !big;
   $('top').hidden = big;
   $('topTitle').textContent = title;
+  $('topSub').textContent = 'Math Maze';
+  $('clock').hidden = id !== 'board';
+  document.body.dataset.screen = id;
 }
 
 // '#classes/abc' -> routes.classes('abc'). Nothing but the sign-in screen until the teacher is known.
@@ -36,6 +40,7 @@ async function signedIn() {
     return msg('This Google account is not allowed to use the teacher screen. Sign in with the teacher account.');
   }
   ready = true;
+  if (await game.resume().catch((e) => { report(e); return false })) location.hash = 'game';
   route();
 }
 
@@ -47,9 +52,11 @@ async function boot() {
     $('bSignIn').hidden = true;
     return msg(e.message === 'NO_CONFIG' ? 'Not set up yet: the Firebase settings are missing (tug/js/firebase-config.js).' : `Could not start: ${e.message}`);
   }
+  game = initGame({ db, auth, show, emu: EMU });
   routes = {
-    home: () => show('home'),
-    setup: () => show('setup', 'New game'),
+    home: () => { game.homeCard(); show('home') },
+    setup: game.setup,
+    game: game.game,
     classes: initClasses({ db, show }),
     records: initRecords({ db, show }),
   };

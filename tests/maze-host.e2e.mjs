@@ -1,7 +1,7 @@
 // Math Maze teacher screen (maze/index.html) against the emulators. Run with: npm run test:e2e. Port 8772 must be free.
 // Names and IDs here are made up.
 import assert from 'node:assert/strict';
-import { doc, getDoc, getDocs, collection, setDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, addDoc, query, where, serverTimestamp } from 'firebase/firestore';
 import { hashId, mergeGame } from '../maze/js/records.js';
 import { chromium, OUT, until, step, serve, user, watch } from './e2e-helpers.mjs';
 
@@ -41,9 +41,10 @@ try {
   await shot('maze-home');
   await page.click('#bNew');
   await page.waitForSelector('#setup:not([hidden])');
-  assert.match(await page.locator('#setup').innerText(), /Coming next/);
+  assert.match(await page.locator('#topics').innerText(), /Unit 1[\s\S]*Grids & Parallelograms[\s\S]*Unit 5/);
+  assert.equal(await page.locator('#bCreate').isDisabled(), true, 'no topic and no class yet');
   await page.click('#top a[href="#home"]');
-  step('sign in, home, New game says coming next');
+  step('sign in, home, New game opens set up');
 
   // 2. New class, then a messy paste: the errors are listed and nothing is saved.
   await page.click('#bClasses');
@@ -178,6 +179,8 @@ try {
   assert.equal((await getDocs(collection(t.db, 'records'))).size, 0);
   step('delete class: roster and records gone');
 
+  await playGame(page, t, shot);
+
   assert.deepEqual(errors, [], errors.join('\n'));
   step('no page errors');
 
@@ -197,3 +200,246 @@ try {
   server.kill();
 }
 process.exit(failed ? 1 : 0);
+
+// ---------- a whole game: set up, joining (IDs checked), play, teacher reload, end, records ----------
+async function playGame(page, t, shot) {
+  const ANIMALS = ['Panda', 'Koala', 'Fox', 'Otter', 'Lynx', 'Gecko', 'Heron', 'Bison', 'Moose', 'Newt', 'Seal', 'Wren',
+    'Yak', 'Ibis', 'Mole', 'Crab', 'Dove', 'Hare', 'Kiwi', 'Lark', 'Orca', 'Puma', 'Swan', 'Toad'];
+  const salt = 'ab'.repeat(16);
+  const students = await Promise.all(ANIMALS.map(async (name, i) => ({ key: `key${String(i).padStart(4, '0')}abcd`, name, hash: await hashId(salt, String(300100 + i)) })));
+  const idOf = (name) => String(300100 + ANIMALS.indexOf(name));
+  const S = Object.fromEntries(students.map((s) => [s.name, s]));
+  await setDoc(doc(t.db, 'rosters', 'class2'), { name: 'Period 2', salt, students });
+  // Koala reached Lv 3 of this topic in an earlier game: this game starts there.
+  const before = mergeGame({ key: S.Koala.key, name: 'Koala', topics: {}, history: [] },
+    { topicId: 'u1b', date: '2027-01-02', right: 15, tried: 20, escaped: 2, stars: 5, level: 3, goal: 20, best: { 1: 3, 2: 2 } });
+  await setDoc(doc(t.db, 'records', S.Koala.key), { ...before, classId: 'class2' });
+
+  // Set up.
+  await page.goto(URL0 + '#home');
+  await page.waitForSelector('#home:not([hidden])');
+  assert.equal(await page.locator('#newTitle').innerText(), 'New game');
+  await page.click('#bNew');
+  await page.waitForSelector('#setup:not([hidden]) .topic');
+  assert.equal(await page.locator('.unitcol').count(), 5);
+  assert.deepEqual(await page.locator('.unitcol h3').allInnerTexts(), ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5']);
+  await page.click('.topic[data-t="u1b"]');
+  await page.click('#classPick button[data-c="class2"]');
+  assert.equal(await page.locator('#tVal').innerText(), '40');
+  for (let i = 0; i < 5; i++) await page.click('#tUp');
+  assert.equal(await page.locator('#tVal').innerText(), '45');
+  assert.equal(await page.locator('#tUp').isDisabled(), true);
+  await page.click('#tDown');
+  for (let i = 0; i < 10; i++) await page.click('#gDown');
+  assert.equal(await page.locator('#gVal').innerText(), '10');
+  await shot('maze-setup');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.screenshot({ path: `${OUT}maze-setup-1920.png` });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.click('#bCreate');
+  await page.waitForSelector('#lobby:not([hidden])');
+  const code = (await page.locator('#code').innerText()).trim();
+  const gref = doc(t.db, 'mazes', code);
+  const G = async () => (await getDoc(gref)).data();
+  const g0 = await G();
+  assert.equal(g0.status, 'lobby');
+  assert.equal(g0.topicId, 'u1b');
+  assert.equal(g0.goal, 10);
+  assert.equal(g0.minutes, 44);
+  assert.equal(g0.salt, salt);
+  assert.deepEqual(g0.names.map((n) => Object.keys(n).sort().join()), students.map(() => 'key,name'), 'no hashes in the game doc');
+  assert.match(await page.locator('#link').innerText(), new RegExp(`maze/join\\.html\\?g=${code}`));
+  assert.equal(await page.locator('#qr svg').count(), 1);
+  step('set up: topic by unit, class, time 35-45, goal; game created with names only');
+
+  // Students, driven straight through Firestore (join.html is not built yet).
+  const { expireAt } = g0;
+  const P = async (u) => (await getDoc(doc(t.db, 'mazes', code, 'players', u.uid))).data();
+  const join = async (name) => {
+    const u = await user(false);
+    u.key = S[name].key;
+    await setDoc(doc(u.db, 'mazes', code, 'players', u.uid), { key: u.key, at: serverTimestamp(), expireAt });
+    return u;
+  };
+  const prove = async (u, id) => {
+    const chk = (await P(u))?.chk ?? 0;
+    await setDoc(doc(u.db, 'mazes', code, 'auth', u.uid), { key: u.key, hash: await hashId(salt, id), at: serverTimestamp(), expireAt });
+    return until('ID checked', async () => { const p = await P(u); return p && (p.chk ?? 0) > chk && p });
+  };
+  const authLeft = async () => (await getDocs(collection(t.db, 'mazes', code, 'auth'))).size;
+
+  const panda = await join('Panda');
+  let p = await prove(panda, '999999');
+  assert.equal(p.err, 'wrongId');
+  assert.equal(p.ok, undefined);
+  p = await prove(panda, idOf('Panda'));
+  assert.equal(p.ok, true);
+  assert.equal(p.err, null);
+  assert.equal(p.nick, 'Panda');
+  assert.equal(p.state.level, 1);
+  assert.deepEqual(Object.keys(p.q).sort(), ['pic', 'qn', 'text']);
+  assert.equal(p.q.qn, 0);
+  assert.equal(p.view.cell, p.state.cell);
+  const koala = await join('Koala');
+  p = await prove(koala, idOf('Koala'));
+  assert.equal(p.ok, true);
+  assert.equal(p.state.level, 3, 'Koala goes on at Lv 3');
+  assert.equal(await authLeft(), 0);
+  step('join: wrong ID refused, right ID admitted with first question, saved level resumes');
+
+  // Panda on a second device: refused until the teacher moves them.
+  const panda2 = await join('Panda');
+  p = await prove(panda2, idOf('Panda'));
+  assert.equal(p.err, 'taken');
+  await page.waitForSelector('#alertsL .alert >> text=Move here');
+  // Fox types a wrong ID five times: locked, even with the right one, until Approve.
+  const fox = await join('Fox');
+  for (let i = 1; i <= 5; i++) assert.equal((await prove(fox, '000000')).err, i < 5 ? 'wrongId' : 'locked');
+  assert.equal((await prove(fox, idOf('Fox'))).err, 'locked');
+  assert.equal((await G()).tries[S.Fox.key], 5);
+  await page.waitForSelector('#alertsL .alert >> text=Approve');
+  // More of the class joins, so the screens look like a real lesson.
+  const crowd = [];
+  for (const name of ANIMALS.slice(3, 21)) {
+    const u = await join(name);
+    crowd.push(u);
+    await prove(u, idOf(name));
+  }
+  await until('lobby list', async () => /20 of 24/.test(await page.locator('#joinCount').innerText()));
+  await shot('maze-lobby');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.screenshot({ path: `${OUT}maze-lobby-1920.png` });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const pandaState = (await P(panda)).state;
+  await page.click('#alertsL .alert:has-text("Panda") button');
+  p = await until('moved', async () => { const x = await P(panda2); return x?.ok && x });
+  assert.deepEqual(p.state, pandaState);
+  assert.equal(await P(panda), undefined, 'the old device is let go');
+  await page.click('#alertsL .alert:has-text("Fox") button');
+  p = await until('approved', async () => { const x = await P(fox); return x?.ok && x });
+  assert.equal(p.err, null);
+  assert.equal((await G()).tries[S.Fox.key], 0);
+  await until('alerts gone', async () => page.locator('#alertsL').isHidden());
+  assert.match(await page.locator('#joinCount').innerText(), /21 of 24/);
+  step('second device: Move here; five wrong IDs: locked, then Approve');
+
+  // Start, then answer.
+  await page.click('#bStart');
+  await page.waitForSelector('#board:not([hidden])');
+  assert.equal((await G()).status, 'playing');
+  assert.equal(await page.locator('#clock').isVisible(), true);
+  assert.match(await page.locator('#timer').innerText(), /^4[34]:\d\d$/);
+  const answer = (u) => page.evaluate((uid) => window.__mazeTest.answer(uid), u.uid);
+  const send = async (u, right = true, over = {}) => {
+    const x = await P(u);
+    const text = right ? await answer(u) : 'nope';
+    await addDoc(collection(u.db, 'mazes', code, 'subs'), { uid: u.uid, key: u.key, qn: x.q.qn, dir: x.view.open[0], text, at: serverTimestamp(), expireAt, ...over });
+    return x;
+  };
+  const play = async (u, right = true) => {
+    const x = await send(u, right);
+    return until('answer applied', async () => { const y = await P(u); return y.ev === x.ev + 1 && y });
+  };
+  p = await play(panda2);
+  assert.equal(p.right, true);
+  assert.equal(p.state.stats.right, 1);
+  assert.equal(p.events.at(-1).t === 'walk' || p.events.some((e) => ['back', 'newMaze'].includes(e.t)), true);
+  p = await play(panda2, false);
+  assert.equal(p.right, false);
+  assert.equal(p.events[0].t, 'random');
+  assert.equal(p.state.stats.tried, 2);
+  for (let i = 0; i < 3; i++) await play(koala);
+  await Promise.all(crowd.map(async (u, i) => { for (let k = 0; k < (i % 4) + 1; k++) await play(u, k % 3 !== 2) }));
+  await play(fox);
+  assert.equal((await getDocs(collection(t.db, 'mazes', code, 'subs'))).size, 0, 'processed answers are deleted');
+  step('answers: right goes the tapped way, wrong goes a random way; subs deleted');
+
+  // A stale qn does nothing.
+  const k0 = await P(koala);
+  await addDoc(collection(koala.db, 'mazes', code, 'subs'), { uid: koala.uid, key: koala.key, qn: k0.q.qn - 1, dir: k0.view.open[0], text: '1', at: serverTimestamp(), expireAt });
+  await until('stale sub removed', async () => (await getDocs(collection(t.db, 'mazes', code, 'subs'))).size === 0);
+  assert.equal((await P(koala)).ev, k0.ev);
+
+  // The teacher page goes away; Panda taps Go twice meanwhile. After the reload it counts once.
+  const before2 = await P(panda2);
+  const right2 = await answer(panda2);
+  await page.goto('about:blank');
+  for (let i = 0; i < 2; i++) {
+    await addDoc(collection(panda2.db, 'mazes', code, 'subs'), { uid: panda2.uid, key: panda2.key, qn: before2.q.qn, dir: before2.view.open[0], text: right2, at: serverTimestamp(), expireAt });
+  }
+  assert.equal((await P(panda2)).ev, before2.ev);
+  await page.goto(URL0);
+  await page.waitForSelector('#board:not([hidden])');
+  await until('applied after reload', async () => (await P(panda2)).ev === before2.ev + 1);
+  await until('both subs gone', async () => (await getDocs(collection(t.db, 'mazes', code, 'subs'))).size === 0);
+  p = await P(panda2);
+  assert.equal(p.ev, before2.ev + 1, 'applied once');
+  assert.equal(p.state.stats.tried, before2.state.stats.tried + 1);
+  step('teacher page reload: game resumes, a double submission counts once');
+
+  // Board.
+  await until('tiles', async () => (await page.locator('#tiles .tile').count()) === 21);
+  const tiles = await page.locator('#tiles .tile .nm').allInnerTexts();
+  assert.deepEqual(tiles, [...tiles].sort((a, b) => a.localeCompare(b)), 'tiles in name order, no ranking');
+  assert.match(await page.locator('#tiles .tile:has-text("Koala")').innerText(), /Lv 3/);
+  assert.match(await page.locator('#totals').innerText(), /21\s*Playing/);
+  await shot('maze-board');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.screenshot({ path: `${OUT}maze-board-1920.png` });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  step('board: tiles by name with level, lives and stars');
+
+  // End game (two taps): records saved once, everything deleted.
+  assert.equal(await authLeft(), 0);
+  const finalP = {};
+  for (const u of [panda2, koala, fox, ...crowd]) finalP[u.key] = await P(u);
+  await page.click('#bEnd');
+  assert.equal((await G()).status, 'playing', 'one tap only arms');
+  await page.click('#bEnd');
+  await page.waitForSelector('#end:not([hidden])');
+  await until('game deleted', async () => !(await getDoc(gref)).exists());
+  // auth and subs cannot be read once the game doc is gone (the rules need it); players can.
+  assert.equal((await getDocs(collection(t.db, 'mazes', code, 'players'))).size, 0, 'players deleted');
+  const rec = async (key) => (await getDoc(doc(t.db, 'records', key))).data();
+  for (const [key, fp] of Object.entries(finalP)) {
+    const r = await rec(key);
+    const st = fp.state.stats;
+    assert.equal(r.classId, 'class2');
+    assert.equal(r.name, students.find((s) => s.key === key).name);
+    const h = r.history.at(-1);
+    assert.deepEqual([h.topicId, h.right, h.tried, h.escaped, h.stars, h.level, h.grade],
+      ['u1b', st.right, st.tried, st.escaped, st.stars, fp.state.level, Math.min(100, Math.round(100 * st.right / 10))]);
+    assert.equal(r.history.length, key === S.Koala.key ? 2 : 1, 'saved once');
+    assert.equal(r.topics.u1b.games, key === S.Koala.key ? 2 : 1);
+  }
+  assert.equal((await rec(S.Koala.key)).topics.u1b.level, 3);
+  assert.equal(await rec(S.Toad.key), undefined, 'students who did not join get no record');
+  const rows = await page.locator('#endTable tbody tr').count();
+  assert.equal(rows, 21);
+  const names = await page.locator('#endTable tbody th').allInnerTexts();
+  assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b)));
+  const pr = finalP[S.Panda.key].state.stats;
+  assert.deepEqual((await page.locator('#endTable tbody tr:has-text("Panda") td').allInnerTexts()),
+    [pr.right, pr.tried, pr.escaped, pr.stars, `Lv ${finalP[S.Panda.key].state.level}`, `${Math.min(100, Math.round(100 * pr.right / 10))}%`].map(String));
+  await shot('maze-end');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.screenshot({ path: `${OUT}maze-end-1920.png` });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.click('#bEndCopy');
+  const tsv = await until('copied', async () => { const s = await page.evaluate(() => navigator.clipboard.readText()); return s.startsWith('Name\tRight') && s });
+  assert.equal(tsv.split('\n').length, 22);
+  await page.click('#bDone');
+  await page.waitForSelector('#home:not([hidden])');
+  assert.equal(await page.locator('#newTitle').innerText(), 'New game');
+  const left = await getDocs(query(collection(t.db, 'mazes'), where('host', '==', '9Uk1l8bPqTWGGXX8so8V4B1b50m1')));
+  assert.equal(left.size, 0);
+  step('end: records saved once with right totals, table + Copy, game data deleted');
+
+  // A day-old game is cleaned up at sign-in (its unsaved records first).
+  const oldCode = 'ZZZZ';
+  const { Timestamp } = await import('firebase/firestore');
+  await setDoc(doc(t.db, 'mazes', oldCode), { host: '9Uk1l8bPqTWGGXX8so8V4B1b50m1', status: 'lobby', topicId: 'u1a', classId: 'class2', className: 'Period 2', salt, names: [], goal: 20, minutes: 40, seed: 1, endsAt: null, tries: {}, waiting: {}, saved: false, expireAt: Timestamp.fromMillis(Date.now() - 1000) });
+  await page.reload();
+  await until('old game deleted', async () => !(await getDoc(doc(t.db, 'mazes', oldCode))).exists());
+  step('day-old game deleted at sign-in');
+}
