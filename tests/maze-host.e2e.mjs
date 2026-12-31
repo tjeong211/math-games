@@ -1,6 +1,7 @@
 // Math Maze teacher screen (maze/index.html) against the emulators. Run with: npm run test:e2e. Port 8772 must be free.
 // Names and IDs here are made up.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { doc, getDoc, getDocs, collection, setDoc, addDoc, query, where, serverTimestamp } from 'firebase/firestore';
 import { hashId, mergeGame } from '../maze/js/records.js';
 import { chromium, OUT, until, step, serve, user, watch } from './e2e-helpers.mjs';
@@ -28,7 +29,8 @@ try {
     await page.screenshot({ path: `${OUT}${name}-dark.png` });
     await page.emulateMedia({ colorScheme: 'light' });
   };
-  const twoTap = async (sel) => { await page.click(sel); await page.click(sel) };
+  // The second tap of a two-tap button only counts after half a second.
+  const twoTap = async (sel) => { await page.click(sel); await page.waitForTimeout(600); await page.click(sel) };
 
   // 1. Signed out, every address shows the sign-in screen.
   await page.goto(URL0 + '#records');
@@ -95,8 +97,9 @@ try {
   const wantHash = await hashId(r1.salt, '000999');
   await until('new ID saved', async () => (await roster()).students.find((s) => s.key === panda).hash === wantHash);
   const otter = (await roster()).students.find((s) => s.name === 'Otter').key;
-  await page.click(`#roster tr[data-key="${otter}"] .rm`);
-  assert.equal((await roster()).students.length, 4, 'one tap only arms');
+  await page.dblclick(`#roster tr[data-key="${otter}"] .rm`);
+  await page.waitForTimeout(700);
+  assert.equal((await roster()).students.length, 4, 'a double tap only arms');
   await page.click(`#roster tr[data-key="${otter}"] .rm`);
   await until('removed', async () => (await roster()).students.length === 3);
   step('add one, new ID, remove (two taps)');
@@ -113,6 +116,35 @@ try {
   const stored = JSON.stringify(await rosters());
   for (const id of IDS) assert.ok(!stored.includes(id), `plain ID ${id} is stored`);
   step('51 students refused, rename, no plain ID in the roster doc');
+
+  // A new name with a taken ID is a rename: shown first, saved only if agreed.
+  const before = (await roster()).students;
+  await page.fill('#paste', 'Walrus, 000124\nLynx, 200001\nLee, Annie');
+  await page.click('#bPaste');
+  await until('no ID', async () => /Line 3: No student ID on this line/.test(await page.locator('#errors').innerText()));
+  await page.fill('#paste', 'Walrus, 000124\nLynx, 200001');
+  await page.click('#bPaste');
+  await page.waitForSelector('#renames[open]');
+  assert.deepEqual(await page.locator('#renList li').allInnerTexts(), ['Koala → Walrus (same ID)']);
+  await shot('maze-renames');
+  await page.click('#renames button[value=""]');
+  await until('cancelled', async () => /Nothing was saved/.test(await page.locator('#note').innerText()));
+  assert.deepEqual((await roster()).students, before);
+  assert.match(await page.inputValue('#paste'), /Walrus/);
+  await page.click('#bPaste');
+  await page.click('#bRenYes');
+  await until('renamed student', async () => (await names()).includes('Walrus'));
+  const after = (await roster()).students;
+  assert.equal(after.find((s) => s.name === 'Walrus').key, before.find((s) => s.name === 'Koala').key);
+  assert.equal(after.length, before.length + 1);
+  await page.fill('#paste', 'Koala, 000124'); // and back
+  await page.click('#bPaste');
+  await page.click('#bRenYes');
+  await until('renamed back', async () => (await names()).includes('Koala'));
+  const lynx = after.find((s) => s.name === 'Lynx').key;
+  await twoTap(`#roster tr[data-key="${lynx}"] .rm`);
+  await until('back to three', async () => (await roster()).students.length === 3);
+  step('rename by ID: listed, cancel saves nothing, confirm keeps the key');
 
   await page.fill('#paste', ['Lynx, 200001', 'Gecko, 200002', 'Heron, 200003', 'Bison, 200004', 'Moose, 200005', 'Newt, 200006'].join('\n'));
   await page.click('#bPaste');
@@ -155,9 +187,23 @@ try {
   assert.equal(await page.locator('#history tbody tr').count(), 3);
   assert.match(await page.locator('#history tbody tr').first().innerText(), /Jan 5|Jan 12/);
   await shot('maze-history');
-  await page.click('#bDelRec');
-  assert.equal((await getDoc(doc(t.db, 'records', students[0].key))).exists(), true);
-  await page.click('#bDelRec');
+  await page.dblclick('#bDelRec');
+  await page.waitForTimeout(700);
+  assert.equal((await getDoc(doc(t.db, 'records', students[0].key))).exists(), true, 'a double tap only arms');
+  // Rules that refuse the delete: the message must show inside the dialog.
+  const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  const useRules = async (content) => {
+    const r = await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-tug:securityRules', { method: 'PUT', body: JSON.stringify({ rules: { files: [{ content }] } }) });
+    assert.ok(r.ok, `rules: ${r.status}`);
+  };
+  const locked = rules.replace(/(match \/records\/\{studentKey\} \{\s*)allow read, write:/, '$1allow read:');
+  assert.notEqual(locked, rules);
+  await useRules(locked);
+  await twoTap('#bDelRec');
+  await page.waitForSelector('#history[open] #histError:not([hidden])');
+  assert.match(await page.locator('#histError').innerText(), /Could not delete: permission-denied/);
+  await useRules(rules);
+  await twoTap('#bDelRec');
   await until('record deleted', async () => !(await getDoc(doc(t.db, 'records', students[0].key))).exists());
   await until('row emptied', async () => !/Lv/.test(await row.innerText()));
   step('history list and delete records');
@@ -173,7 +219,19 @@ try {
   // 9. Deleting a class deletes its roster and records.
   await page.goto(URL0 + '#classes/' + classId);
   await page.waitForSelector('#klass:not([hidden])');
-  await twoTap('#bDelClass');
+  await page.dblclick('#bDelClass');
+  await page.waitForSelector('#delClass[open]');
+  assert.match(await page.locator('#delClass').innerText(), /3 students in this class have records[\s\S]*Copy the Records table first/);
+  assert.equal(await page.locator('#bDelYes').isDisabled(), true);
+  await page.fill('#delName', 'period 1 math');
+  assert.equal(await page.locator('#bDelYes').isDisabled(), true, 'the name must be exact');
+  await page.press('#delName', 'Enter');
+  await page.click('#bDelCancel');
+  assert.equal((await rosters()).length, 1);
+  await page.click('#bDelClass');
+  await page.fill('#delName', 'Period 1 Math');
+  await shot('maze-delete-class');
+  await page.click('#bDelYes');
   await page.waitForSelector('#classes:not([hidden])');
   assert.deepEqual(await rosters(), []);
   assert.equal((await getDocs(collection(t.db, 'records'))).size, 0);
@@ -393,8 +451,9 @@ async function playGame(page, t, shot) {
   assert.equal(await authLeft(), 0);
   const finalP = {};
   for (const u of [panda2, koala, fox, ...crowd]) finalP[u.key] = await P(u);
-  await page.click('#bEnd');
-  assert.equal((await G()).status, 'playing', 'one tap only arms');
+  await page.dblclick('#bEnd');
+  await page.waitForTimeout(700);
+  assert.equal((await G()).status, 'playing', 'a double tap only arms');
   await page.click('#bEnd');
   await page.waitForSelector('#end:not([hidden])');
   await until('game deleted', async () => !(await getDoc(gref)).exists());

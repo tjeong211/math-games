@@ -15,9 +15,10 @@ export function msg(text) {
 
 export const report = (e) => { console.warn(e); msg(`Something went wrong: ${e.code || e.message}. Check the internet connection.`) };
 
-// Tap twice, so a stray tap does not delete anything. Returns a function that disarms it.
+// Tap twice, so a stray tap does not delete anything. A second tap within half a second is a double
+// tap and does not count. Returns a function that disarms it.
 export function twoTap(button, again, action) {
-  let armed = null, label = '';
+  let armed = null, label = '', since = 0;
   const disarm = () => {
     if (!armed) return;
     clearTimeout(armed);
@@ -26,7 +27,12 @@ export function twoTap(button, again, action) {
     button.classList.remove('armed');
   };
   button.onclick = () => {
-    if (armed) { disarm(); return Promise.resolve(action()).catch(report) }
+    if (armed) {
+      if (performance.now() - since < 500) return;
+      disarm();
+      return Promise.resolve(action()).catch(report);
+    }
+    since = performance.now();
     label = button.textContent;
     button.textContent = again;
     button.classList.add('armed');

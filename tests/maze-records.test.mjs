@@ -172,3 +172,20 @@ test('recordsTable lists roster students and leftover records by name, with play
 test('tableText keeps a name from becoming a spreadsheet formula', () => {
   assert.equal(tableText({ topics: [], rows: [{ name: '=1+1\tx', cells: {} }] }), "Name\n'=1+1 x");
 });
+
+test('mergeRoster reports every rename by ID, and only those', () => {
+  const old = [{ key: 'a', name: 'Panda', hash: 'h1' }, { key: 'b', name: 'Koala', hash: 'h2' }];
+  const out = mergeRoster(old, [{ name: 'Otter', hash: 'h1' }, { name: 'KOALA', hash: 'h2' }, { name: 'Lynx', hash: 'h3' }], keys());
+  assert.deepEqual(out.renames, [{ from: 'Panda', to: 'Otter' }]);
+  assert.deepEqual(mergeRoster(old, [{ name: 'Panda', hash: 'h9' }]).renames, []);
+});
+
+test('a line with no digit in the ID has no student ID', () => {
+  const { students, errors } = parseRoster('Lee, Annie\nPanda, AB12');
+  assert.deepEqual(students, [{ name: 'Panda', id: 'AB12' }]);
+  assert.deepEqual(errors, [{ line: 1, msg: 'No student ID on this line.' }]);
+});
+
+test('gradeFor uses a goal of 20 when the goal is not above 0', () => {
+  for (const goal of [0, -5, NaN, null]) assert.equal(gradeFor(10, goal), 50);
+});

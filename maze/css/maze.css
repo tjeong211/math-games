@@ -70,6 +70,13 @@ table{border-collapse:separate;border-spacing:0;width:100%}
 dialog{width:min(920px,94vw);max-height:90vh;padding:20px 22px;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:24px}
 dialog::backdrop{background:#0007}
 dialog .sheet{max-height:55vh}
+dialog.ask{width:min(520px,94vw)}
+.ask h2{margin-bottom:12px}
+.ask p,.ask ul{margin:0 0 12px}
+.ask label{display:block;margin-bottom:6px}
+.ask input{width:100%}
+.ask ul{max-height:30vh;overflow:auto;padding-inline-start:22px;font-weight:600;font-size:19px}
+#histError{margin:14px 0 0}
 .hist{width:100%}
 .hist thead th{top:0}
 .hist td{white-space:nowrap}

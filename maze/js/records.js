@@ -19,6 +19,7 @@ export function parseRoster(text) {
     const name = parts[1].trim().replace(/^"(.*)"$/, '$1').replace(/\s+/g, ' ').trim();
     const id = parts[2].trim();
     if (!name || name.length > 24) return fail('The name must be 1-24 characters.');
+    if (!/\d/.test(id)) return fail('No student ID on this line.');
     if (!/^[A-Za-z0-9]{3,12}$/.test(id)) return fail('The ID must be 3-12 letters or numbers.');
     const lower = name.toLowerCase();
     if (names.has(lower)) return fail(`This name is already on line ${names.get(lower)}.`);
@@ -41,7 +42,7 @@ export async function hashId(salt, id) {
 export const studentKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
 
-export const gradeFor = (right, goal = 20) => Math.min(100, Math.round((100 * right) / goal));
+export const gradeFor = (right, goal) => Math.min(100, Math.round((100 * right) / (goal > 0 ? goal : 20)));
 
 // record: { key, name, topics: { [topicId]: { level, best: { level: stars }, badge, right, tried,
 // escaped, games } }, history: [...] }. result: one finished game of one student.
@@ -81,7 +82,8 @@ export const MAX_CLASS = 50; // the Firestore rules check this many names per ga
 
 // Put pasted students ({ name, hash }) into a class's students ({ key, name, hash }). The same
 // name means a new ID; else the same ID means a new name; either way the key (and so the record)
-// stays. Returns { students, added, updated, errors }. Nothing should be saved when there are errors.
+// stays. Returns { students, added, updated, renames, errors }. Nothing should be saved when there are
+// errors, nor before the teacher has agreed to the renames ({ from, to }): a new name gets the old record.
 export function mergeRoster(students, pasted, newKey = studentKey) {
   const out = students.map((s) => ({ ...s }));
   const lower = (s) => s.name.toLowerCase();
@@ -94,6 +96,7 @@ export function mergeRoster(students, pasted, newKey = studentKey) {
     if (match[i]) claimed.add(match[i]);
   });
   let added = 0, updated = 0;
+  const renames = [];
   const touched = pasted.map(({ name, hash }, i) => {
     let s = match[i];
     if (!s) {
@@ -101,6 +104,7 @@ export function mergeRoster(students, pasted, newKey = studentKey) {
       out.push(s);
       added++;
     } else if (s.name !== name || s.hash !== hash) {
+      if (s.name.toLowerCase() !== name.toLowerCase()) renames.push({ from: s.name, to: name });
       Object.assign(s, { name, hash });
       updated++;
     }
@@ -112,7 +116,7 @@ export function mergeRoster(students, pasted, newKey = studentKey) {
     if (other) errors.push(`${s.name}: that ID belongs to ${other.name}.`);
   }
   if (out.length > MAX_CLASS) errors.push(`A class can have at most ${MAX_CLASS} students. This would make ${out.length}.`);
-  return { students: out, added, updated, errors };
+  return { students: out, added, updated, renames, errors };
 }
 
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });

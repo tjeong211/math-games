@@ -25,7 +25,7 @@ export function show(id, title = '') {
 function route() {
   if (!ready) return;
   msg('');
-  $('history').close();
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   const [name, arg] = location.hash.slice(1).split('/');
   Promise.resolve((routes[name] ?? routes.home)(arg)).catch(report);
 }

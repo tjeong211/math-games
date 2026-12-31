@@ -47,8 +47,16 @@ export function initRecords({ db, show }) {
     if (!history.length) $('histBody').replaceChildren(el('tr', {}, el('td', { colSpan: 7, className: 'nil' }, 'No games yet.')));
     disarmDelete();
     $('bDelRec').hidden = !row.record;
+    $('histError').hidden = true;
     disarmDelete = twoTap($('bDelRec'), 'Tap again to delete', async () => {
-      await deleteDoc(doc(db, 'records', row.key));
+      try {
+        await deleteDoc(doc(db, 'records', row.key));
+      } catch (e) { // the message bar is behind the dialog
+        console.warn(e);
+        $('histError').textContent = `Could not delete: ${e.code || e.message}. Check the internet connection.`;
+        $('histError').hidden = false;
+        return;
+      }
       $('history').close();
       await load(classId);
     });

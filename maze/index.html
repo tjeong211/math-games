@@ -145,7 +145,30 @@
 <dialog id="history" aria-labelledby="histName">
   <div class="bar"><h2 id="histName" class="grow"></h2><button class="btn" id="bClose" type="button">Close</button></div>
   <div class="sheet"><table class="rec hist"><thead><tr><th>Date</th><th>Topic</th><th>Right / Tried</th><th>Escapes</th><th>Stars</th><th>Level</th><th>Grade</th></tr></thead><tbody id="histBody"></tbody></table></div>
+  <p class="errors" id="histError" role="alert" hidden></p>
   <div class="bar end"><button class="btn warn" id="bDelRec" type="button">Delete this student’s records</button></div>
+</dialog>
+
+<dialog class="ask" id="delClass" aria-labelledby="delTitle">
+  <form id="delForm">
+    <h2 id="delTitle">Delete this class?</h2>
+    <p id="delCount"></p>
+    <p><b>Copy the Records table first if you need the grades.</b> This cannot be undone.</p>
+    <label for="delName">Type <b id="delWant"></b> to delete</label>
+    <input id="delName" autocomplete="off" spellcheck="false">
+    <p class="errors" id="delError" role="alert" hidden></p>
+    <div class="bar end"><button class="btn" id="bDelCancel" type="button">Cancel</button><button class="btn warn" id="bDelYes" disabled>Delete class</button></div>
+  </form>
+</dialog>
+
+<dialog class="ask" id="renames" aria-labelledby="renTitle">
+  <form method="dialog">
+    <h2 id="renTitle">Rename these students?</h2>
+    <p>These IDs already belong to someone in this class. The new name keeps that student’s records and grades.</p>
+    <ul id="renList"></ul>
+    <p class="hint">If this is a different student, cancel and fix the ID. Nothing is saved yet.</p>
+    <div class="bar end"><button class="btn" value="">Cancel</button><button class="btn primary" id="bRenYes" value="ok">Rename and save</button></div>
+  </form>
 </dialog>
 
 <script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>

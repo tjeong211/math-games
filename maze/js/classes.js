@@ -7,7 +7,6 @@ import { $, el, report, twoTap } from './ui.js';
 export function initClasses({ db, show }) {
   let klass = null; // the open class: { id, name, salt, students }
   let classes = [];
-  let disarmDelete = () => {};
 
   const ref = (id) => doc(db, 'rosters', id);
   const load = async () => (await getDocs(collection(db, 'rosters'))).docs
@@ -134,12 +133,36 @@ export function initClasses({ db, show }) {
 
   const hashed = (students) => Promise.all(students.map(async ({ name, id }) => ({ name, hash: await hashId(klass.salt, id) })));
 
+  function confirmRenames(renames) {
+    const dialog = $('renames');
+    $('renList').replaceChildren(...renames.map((r) => el('li', {}, `${r.from} → ${r.to} (same ID)`)));
+    dialog.returnValue = '';
+    dialog.showModal();
+    return new Promise((done) => dialog.addEventListener('close', () => done(dialog.returnValue === 'ok'), { once: true }));
+  }
+
   onSubmit('pasteForm', async () => {
     const { students, errors: bad } = parseRoster($('paste').value);
     if (bad.length) return errors(bad.map((b) => `Line ${b.line}: ${b.msg}`));
     if (!students.length) return errors(['Paste at least one line first.']);
+    errors([]);
+    const open = klass;
     const pasted = await hashed(students);
-    const out = await change((list) => mergeRoster(list, pasted));
+    // Renames are shown first, on a fresh read; only those agreed to are then saved.
+    const snap = await getDoc(ref(open.id));
+    if (klass !== open) return;
+    const preview = snap.exists() ? mergeRoster(snap.data().students, pasted) : null;
+    const agreed = JSON.stringify(preview?.renames ?? []);
+    if (preview && !preview.errors.length && preview.renames.length && !(await confirmRenames(preview.renames))) {
+      errors([]);
+      return note('Nothing was saved.');
+    }
+    if (klass !== open) return;
+    const out = await change((list) => {
+      const result = mergeRoster(list, pasted);
+      return result.errors.length || JSON.stringify(result.renames) === agreed ? result
+        : { errors: ['The class changed just now. Tap Save list again.'] };
+    });
     if (!saved(out)) return;
     $('paste').value = '';
     note(`Saved: ${out.added} added, ${out.updated} changed.`);
@@ -173,18 +196,50 @@ export function initClasses({ db, show }) {
     note('Class renamed.');
   });
 
+  // ---------- delete a class ----------
+  // Its records go with it, so the teacher has to type the class name.
+  const recordsOf = (id) => getDocs(query(collection(db, 'records'), where('classId', '==', id)));
+  const delError = (text) => {
+    $('delError').textContent = text;
+    $('delError').hidden = !text;
+  };
+
+  $('bDelClass').onclick = async () => {
+    const open = klass;
+    try {
+      const n = (await recordsOf(open.id)).size;
+      if (klass !== open || $('delClass').open) return;
+      $('delCount').textContent = `${n === 1 ? '1 student in this class has' : `${n} students in this class have`} records. Deleting the class erases them and all their grades.`;
+      $('delWant').textContent = open.name;
+      $('delName').value = '';
+      $('bDelYes').disabled = true;
+      delError('');
+      $('delClass').showModal();
+    } catch (e) { report(e) }
+  };
+  $('delName').oninput = () => { $('bDelYes').disabled = $('delName').value !== klass?.name };
+  $('bDelCancel').onclick = () => $('delClass').close();
+
   // Records first, so a failure leaves the class there to try again.
-  async function deleteClass(id) {
-    const records = await getDocs(query(collection(db, 'records'), where('classId', '==', id)));
-    await Promise.all(records.docs.map((d) => deleteDoc(d.ref)));
-    await deleteDoc(ref(id));
+  onSubmit('delForm', async () => {
+    if (!klass || $('delName').value !== klass.name) return;
+    const { id } = klass;
+    $('bDelYes').disabled = true;
+    try {
+      await Promise.all((await recordsOf(id)).docs.map((d) => deleteDoc(d.ref)));
+      await deleteDoc(ref(id));
+    } catch (e) {
+      console.warn(e);
+      $('bDelYes').disabled = false;
+      return delError(`Could not delete: ${e.code || e.message}. Check the internet connection.`);
+    }
+    $('delClass').close();
     location.hash = 'classes';
-  }
+  });
 
   return async (id) => {
     // Typed IDs never stay behind on the screen.
     for (const input of ['paste', 'addName', 'addId']) $(input).value = '';
-    disarmDelete();
     klass = null;
     errors([]);
     note('');
@@ -194,7 +249,6 @@ export function initClasses({ db, show }) {
       if (!snap.exists()) { location.hash = 'classes'; return }
       klass = { id, ...snap.data() };
       $('cName').value = klass.name;
-      disarmDelete = twoTap($('bDelClass'), 'Tap again: deletes the class and its records', () => deleteClass(id));
       renderStudents();
       return show('klass', 'Class roster');
     }
