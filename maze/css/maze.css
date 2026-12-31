@@ -101,7 +101,8 @@ dialog.ask{width:min(520px,94vw)}
 .joinbox.mz .qr{width:100%;max-width:300px}
 .joinbox.mz .lbl{margin-top:14px}
 .joinbox.mz .code{font-size:clamp(56px,6vw,84px);margin:0 0 6px;letter-spacing:.1em}
-.joinbox.mz .link{font-size:15px;color:var(--mute);margin:0}
+.joinbox.mz .link{font-size:15px;color:var(--mute);margin:0;word-break:normal}
+.joinbox.mz .link span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .names{margin:0}
 .names h2{font-size:26px}
 .chips{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}

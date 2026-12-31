@@ -139,7 +139,8 @@ export function initGame({ db, auth, show, emu }) {
     qr.addData(url.href);
     qr.make();
     $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'QR code to join the game' });
-    $('link').textContent = url.href.replace(/^https?:\/\//, '');
+    // Shown without the query (the QR has it), broken after the host so each part stays whole.
+    $('link').replaceChildren(el('span', {}, url.host), el('span', {}, url.pathname));
     $('code').textContent = c;
     stops.push(
       onSnapshot(mazeRef(c), onGame, report),
@@ -172,6 +173,7 @@ export function initGame({ db, auth, show, emu }) {
     roster = [];
     qCache.clear();
     checking.clear();
+    done.clear();
     localStorage.removeItem(SAVED);
   }
 
@@ -191,17 +193,21 @@ export function initGame({ db, auth, show, emu }) {
 
   // ---------- joining ----------
   const checking = new Set();
+  // uid -> time of the auth doc already checked. Its deletion can arrive after a new try from the same
+  // page, so a doc is told apart by its time, not by the uid.
+  const done = new Map();
+  const stamp = (a) => a.at?.toMillis?.() ?? 0;
   function checkAuths() {
     if (!game || finishing || game.status === 'finished') return;
     for (const [uid, a] of Object.entries(auths)) {
-      if (checking.has(uid) || !players[uid]) continue; // no player doc yet: checked when it arrives
+      if (checking.has(uid) || !players[uid] || done.get(uid) === stamp(a)) continue; // no player doc yet: checked when it arrives
       checking.add(uid);
-      later(() => checkOne(uid, a)).finally(() => checking.delete(uid));
+      later(() => checkOne(uid, a)).finally(() => { checking.delete(uid); checkAuths() }); // a newer try may have come meanwhile
     }
   }
 
   async function checkOne(uid, a) {
-    if (!code || !auths[uid]) return;
+    if (!code || !auths[uid] || done.get(uid) === stamp(a)) return;
     const tries = game.tries?.[a.key] ?? 0;
     const result = joinCheck({ uid, ...a }, roster, players, tries);
     if (result === 'wait') return;
@@ -210,24 +216,28 @@ export function initGame({ db, auth, show, emu }) {
     const p = players[uid];
     if (result === 'mismatch') batch.delete(pRef(uid)); // the student picks their name again
     else if (result === 'ok') {
-      if (!p.ok) return admit(uid, batch, true);
+      if (!p.ok) { await admit(uid, batch, true); done.set(uid, stamp(a)); return }
+      players[uid] = { ...p, chk: (p.chk ?? 0) + 1 };
+      batch.update(pRef(uid), { chk: players[uid].chk }); // already in: answer the page that is waiting on chk
     } else {
       const n = result === 'wrongId' ? tries + 1 : tries;
       const err = n >= MAX_TRIES ? 'locked' : result;
-      batch.update(pRef(uid), { err, tries: n, chk: (p.chk ?? 0) + 1 });
+      const patch0 = { err, tries: n, chk: (p.chk ?? 0) + 1 };
+      batch.update(pRef(uid), patch0);
+      players[uid] = { ...p, ...patch0 }; // before the snapshot comes back, so a quick retry counts on
       const patch = {};
       if (n !== tries) patch[`tries.${a.key}`] = n;
       if (err !== 'wrongId') patch[`waiting.${a.key}`] = { uid, why: err };
       if (Object.keys(patch).length) batch.update(mazeRef(), patch);
     }
     await batch.commit();
-    delete auths[uid];
+    done.set(uid, stamp(a));
   }
 
   // Let a student in: their saved level of this topic, or the state of the device they move from.
   async function admit(uid, batch = writeBatch(db), authGone = false) {
     const p = players[uid];
-    if (!p) return;
+    if (!p || finishing) return;
     const key = p.key;
     const old = Object.entries(players).find(([u, q]) => u !== uid && q.ok && q.key === key);
     let patch;
@@ -240,22 +250,24 @@ export function initGame({ db, auth, show, emu }) {
       const level = record?.topics?.[game.topicId]?.level || 1;
       patch = joinPatch({ nick: nameOf(key), state: newPlayer(playerSeed(game.seed, key), level) }, makeQ(key));
     }
-    batch.update(pRef(uid), { ...patch, chk: (p.chk ?? 0) + 1 });
+    patch.chk = (p.chk ?? 0) + 1;
+    batch.update(pRef(uid), patch);
     if (auths[uid] && !authGone) batch.delete(aRef(uid));
     batch.update(mazeRef(), { [`tries.${key}`]: 0, [`waiting.${key}`]: null });
     await batch.commit();
     players[uid] = { ...p, ...patch };
     if (old) delete players[old[0]];
-    delete auths[uid];
+    if (auths[uid]) done.set(uid, stamp(auths[uid]));
   }
 
   // Approve (after too many wrong IDs) and Move here (the name is playing on another device).
   function onAlert(e) {
     const b = e.target.closest('button[data-key]');
-    if (!b || !game) return;
+    if (!b || !game || finishing) return;
     const w = game.waiting?.[b.dataset.key];
     b.disabled = true;
     later(async () => {
+      if (finishing || !code) return;
       if (!w || !players[w.uid] || players[w.uid].key !== b.dataset.key) {
         await updateDoc(mazeRef(), { [`waiting.${b.dataset.key}`]: null }); // that device left
         return;
@@ -271,7 +283,9 @@ export function initGame({ db, auth, show, emu }) {
     chain = chain.then(async () => {
       if (!code || code !== c || finishing) return;
       const s = d.data(), p = players[s.uid];
-      const out = game.status === 'playing' && p ? applySub(p, s, answerFor(p.key), makeQ(p.key)) : null;
+      // After the time is up an answer is not counted (the page may have been away at time-up): finish runs.
+      const open = game.status === 'playing' && !!game.endsAt && Date.now() < game.endsAt.toMillis();
+      const out = open && p ? applySub(p, s, answerFor(p.key), makeQ(p.key)) : null;
       const batch = writeBatch(db);
       if (out) {
         const { state, view, events, ev, right, q } = out.player;
@@ -433,7 +447,10 @@ export function initGame({ db, auth, show, emu }) {
     if (game?.status !== 'playing' || !code) return;
     renderClock();
     if ([...cheer.values()].some((t) => Date.now() - t < 4500)) render();
-    if (!ending && Date.now() >= game.endsAt.toMillis()) { ending = true; finish('Time’s up!').finally(() => { ending = false }) }
+    if (!ending && !retry.stop && Date.now() >= game.endsAt.toMillis() && Date.now() >= retry.at) {
+      ending = true;
+      finish('Time’s up!', true).finally(() => { ending = false });
+    }
   }, 500);
 
   // ---------- controls ----------
@@ -441,13 +458,15 @@ export function initGame({ db, auth, show, emu }) {
     if (game?.status !== 'lobby') return;
     await updateDoc(mazeRef(), { status: 'playing', endsAt: Timestamp.fromMillis(Date.now() + game.minutes * 60e3) });
   });
-  twoTap($('bEnd'), 'Tap again to end', () => finish('Game over'));
+  twoTap($('bEnd'), 'Tap again to end', () => { Object.assign(retry, { fails: 0, at: 0, stop: false }); return finish('Game over') });
   twoTap($('bCancel'), 'Tap again to cancel', () => finish());
 
   // ---------- finish ----------
   // Saves every admitted player to records once (the saved flag), then deletes the game's data.
   // title: the end screen's heading; none for Cancel game (back to set up).
-  async function finish(title = 'Game over') {
+  // Time-up finish tries again a few times (2, 4, 8 s), then stops with one message.
+  const retry = { fails: 0, at: 0, stop: false };
+  async function finish(title = 'Game over', auto = false) {
     if (!code || finishing) return;
     finishing = true;
     const c = code, started = !!game.endsAt;
@@ -459,9 +478,17 @@ export function initGame({ db, auth, show, emu }) {
       lastEnd = { title, rows };
       location.hash = 'game';
       showEnd();
+      Object.assign(retry, { fails: 0, at: 0, stop: false });
     } catch (e) {
-      report(e);
       finishing = false;
+      if (!auto) return report(e);
+      console.warn(e);
+      retry.fails++;
+      retry.at = Date.now() + 1000 * 2 ** retry.fails;
+      if (retry.fails >= 4) {
+        retry.stop = true;
+        msg('The time is up, but the game could not be ended. Check the internet connection, then tap End game.');
+      }
     }
   }
 

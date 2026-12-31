@@ -2,7 +2,7 @@
 // Names and IDs here are made up.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, getDocs, collection, setDoc, addDoc, query, where, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, addDoc, query, where, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { hashId, mergeGame } from '../maze/js/records.js';
 import { chromium, OUT, until, step, serve, user, watch } from './e2e-helpers.mjs';
 
@@ -306,7 +306,7 @@ async function playGame(page, t, shot) {
   assert.equal(g0.minutes, 44);
   assert.equal(g0.salt, salt);
   assert.deepEqual(g0.names.map((n) => Object.keys(n).sort().join()), students.map(() => 'key,name'), 'no hashes in the game doc');
-  assert.match(await page.locator('#link').innerText(), new RegExp(`maze/join\\.html\\?g=${code}`));
+  assert.match(await page.locator('#link').innerText(), /^127\.0\.0\.1:8772\n\/maze\/join\.html$/);
   assert.equal(await page.locator('#qr svg').count(), 1);
   step('set up: topic by unit, class, time 35-45, goal; game created with names only');
 
@@ -494,9 +494,51 @@ async function playGame(page, t, shot) {
   assert.equal(left.size, 0);
   step('end: records saved once with right totals, table + Copy, game data deleted');
 
+  // Time up while the teacher page is away: an answer sent after the time is not counted; records saved once.
+  await page.click('#bNew');
+  await page.waitForSelector('#setup:not([hidden]) .topic[aria-pressed="true"]');
+  await page.click('#bCreate');
+  await page.waitForSelector('#lobby:not([hidden])');
+  const code2 = (await page.locator('#code').innerText()).trim();
+  const g2ref = doc(t.db, 'mazes', code2);
+  const exp2 = (await getDoc(g2ref)).data().expireAt;
+  const u2 = await user(false);
+  u2.key = S.Toad.key;
+  const P2 = async () => (await getDoc(doc(t.db, 'mazes', code2, 'players', u2.uid))).data();
+  await setDoc(doc(u2.db, 'mazes', code2, 'players', u2.uid), { key: u2.key, at: serverTimestamp(), expireAt: exp2 });
+  await setDoc(doc(u2.db, 'mazes', code2, 'auth', u2.uid), { key: u2.key, hash: await hashId(salt, idOf('Toad')), at: serverTimestamp(), expireAt: exp2 });
+  await until('Toad in', async () => (await P2())?.ok);
+  // The same device sends its ID again (a reloaded page): it is answered (chk goes up), nothing else changes.
+  const chk0 = (await P2()).chk;
+  await setDoc(doc(u2.db, 'mazes', code2, 'auth', u2.uid), { key: u2.key, hash: await hashId(salt, idOf('Toad')), at: serverTimestamp(), expireAt: exp2 });
+  await until('re-check answered', async () => (await P2()).chk === chk0 + 1);
+  assert.equal((await P2()).ev, 0);
+  await page.click('#bStart');
+  await page.waitForSelector('#board:not([hidden])');
+  const x2 = await P2();
+  const right3 = await page.evaluate((uid) => window.__mazeTest.answer(uid), u2.uid);
+  await addDoc(collection(u2.db, 'mazes', code2, 'subs'), { uid: u2.uid, key: u2.key, qn: x2.q.qn, dir: x2.view.open[0], text: right3, at: serverTimestamp(), expireAt: exp2 });
+  await until('counted', async () => (await P2()).ev === 1);
+  const counted = (await P2()).state.stats;
+  await page.goto('about:blank');
+  await setDoc(g2ref, { endsAt: Timestamp.fromMillis(Date.now() - 1000) }, { merge: true });
+  const x3 = await P2();
+  await addDoc(collection(u2.db, 'mazes', code2, 'subs'), { uid: u2.uid, key: u2.key, qn: x3.q.qn, dir: x3.view.open[0], text: 'late', at: serverTimestamp(), expireAt: exp2 });
+  await page.goto(URL0);
+  await page.waitForSelector('#end:not([hidden])');
+  assert.equal(await page.locator('#endTitle').innerText(), 'Time’s up!');
+  await until('game 2 deleted', async () => !(await getDoc(g2ref)).exists());
+  const toad = await rec(S.Toad.key);
+  assert.equal(toad.history.length, 1, 'saved once');
+  assert.equal(toad.history[0].tried, counted.tried, 'the late answer is not counted');
+  assert.equal(toad.history[0].tried, 1);
+  assert.match(await page.locator('#endTable tbody').innerText(), /Toad\s+1\s+1/);
+  await page.click('#bDone');
+  await page.waitForSelector('#home:not([hidden])');
+  step('time up while away: late answer ignored, records saved once, Time’s up! table');
+
   // A day-old game is cleaned up at sign-in (its unsaved records first).
   const oldCode = 'ZZZZ';
-  const { Timestamp } = await import('firebase/firestore');
   await setDoc(doc(t.db, 'mazes', oldCode), { host: '9Uk1l8bPqTWGGXX8so8V4B1b50m1', status: 'lobby', topicId: 'u1a', classId: 'class2', className: 'Period 2', salt, names: [], goal: 20, minutes: 40, seed: 1, endsAt: null, tries: {}, waiting: {}, saved: false, expireAt: Timestamp.fromMillis(Date.now() - 1000) });
   await page.reload();
   await until('old game deleted', async () => !(await getDoc(doc(t.db, 'mazes', oldCode))).exists());
