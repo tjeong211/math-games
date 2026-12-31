@@ -225,7 +225,7 @@ export function initGame({ db, auth, show, emu }) {
           msg('Some students cannot be let in right now. Check the internet connection. Trying again…');
         }
         clearTimeout(authTimer);
-        authTimer = setTimeout(checkAuths, wait);
+        authTimer = setTimeout(() => { authPause = 0; checkAuths() }, wait); // timers can fire a little early
       });
     }
   }
