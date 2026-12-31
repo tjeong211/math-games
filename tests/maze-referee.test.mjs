@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newPlayer, step, mazeOf, openDirs, cellKind } from '../maze/js/engine.js';
 import { parseInput } from '../tug/js/answers.js';
-import { applySub, joinCheck, joinPatch, qSeed, playerSeed, resultOf, MAX_TRIES } from '../maze/js/referee.js';
+import { applySub, joinCheck, joinPatch, qSeed, playerSeed, resultOf, alertAction, isNetwork, MAX_TRIES } from '../maze/js/referee.js';
 
 // Fake questions: the answer of question qn is qn + 10.
 const makeQ = (qn, level) => ({ text: `Q${qn} at Lv${level}`, pic: qn % 2 ? { t: 'objs', r: [['a', '🍎', 3]] } : null, answer: parseInput(String(qn + 10)) });
@@ -22,6 +22,8 @@ test('joinPatch: ok, nick, state, view, first question (qn 0), no error', () => 
   assert.equal(p.view.cell, p.state.cell);
   assert.ok(!('answer' in p.q));
   assert.equal(joined(7, 3).state.level, 3);
+  assert.equal(p.hadBadge, false);
+  assert.equal(joinPatch({ nick: 'Panda', state: newPlayer(7, 5), hadBadge: true }, makeQ).hadBadge, true, 'carried from the record');
 });
 
 test('applySub ignores a stale qn, a wrong key, a player not ok, a closed way', () => {
@@ -105,6 +107,30 @@ test('joinCheck cases', () => {
   assert.equal(joinCheck(a({ hash: 'h2' }), roster, { ...pl, S2: { key: 'k1', ok: true } }), 'wrongId', 'a wrong ID is not told the name is taken');
   assert.equal(joinCheck(a(), roster, pl, MAX_TRIES - 1), 'ok');
   assert.equal(joinCheck(a(), roster, pl, MAX_TRIES), 'locked', 'locked even with the right ID');
+});
+
+test('alerts: 5 wrong IDs for a name already playing can only be dismissed; Move here only for the right ID', () => {
+  const players = { S1: { key: 'k1', ok: true }, S2: { key: 'k1', err: 'locked' }, S3: { key: 'k2', err: 'locked' }, S4: { key: 'k1', err: 'taken' } };
+  // A classmate guessing Panda's ID on S2 while Panda plays on S1: never let in from the alert.
+  assert.equal(alertAction('k1', { uid: 'S2', why: 'locked' }, players), 'dismiss');
+  // Locked, but nobody plays this name: the teacher can approve.
+  assert.equal(alertAction('k2', { uid: 'S3', why: 'locked' }, players), 'approve');
+  // The right ID on a second device: the teacher can move the student on purpose.
+  assert.equal(alertAction('k1', { uid: 'S4', why: 'taken' }, players), 'move');
+  // The waiting device itself does not count as "already playing".
+  assert.equal(alertAction('k1', { uid: 'S1', why: 'locked' }, { S1: { key: 'k1', ok: true } }), 'approve');
+  // Once the real student has left (their doc is gone), Approve is offered again.
+  const { S1, ...gone } = players;
+  assert.equal(alertAction('k1', { uid: 'S2', why: 'locked' }, gone), 'approve');
+  // A doc of that name that is not admitted yet does not block.
+  assert.equal(alertAction('k1', { uid: 'S2', why: 'locked' }, { ...gone, S5: { key: 'k1' } }), 'approve');
+});
+
+test('isNetwork: only connection errors are tried again without a limit', () => {
+  for (const code of ['unavailable', 'deadline-exceeded', 'aborted', 'cancelled']) assert.equal(isNetwork({ code }), true, code);
+  for (const e of [{ code: 'not-found' }, { code: 'permission-denied' }, { code: 'invalid-argument' }, { code: 'resource-exhausted' }, new TypeError('x'), null]) {
+    assert.equal(isNetwork(e), false, String(e?.code ?? e));
+  }
 });
 
 test('resultOf: one finished game for records and the end table', () => {

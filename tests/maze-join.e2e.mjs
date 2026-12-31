@@ -237,6 +237,8 @@ try {
   await shots(ipad, 'maze-join-play');
   await janShot(ipad, 'maze-join-play');
   await ipad.setViewportSize(IPAD_WIDE);
+  // The answer box has focus (fill), so the play screen follows the new height once the resize event runs.
+  await until('refitted to landscape', async () => ['', `${IPAD_WIDE.height}px`].includes(await ipad.evaluate(() => document.getElementById('play').style.height)));
   await fits(ipad, 'iPad landscape');
   await shots(ipad, 'maze-join-play-wide');
   await ipad.setViewportSize(IPAD);

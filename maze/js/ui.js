@@ -13,7 +13,15 @@ export function msg(text) {
   $('msg').hidden = !text;
 }
 
-export const report = (e) => { console.warn(e); msg(`Something went wrong: ${e.code || e.message}. Check the internet connection.`) };
+// The free (Spark) plan's daily limit is used up (20,000 writes, 20,000 deletes, 50,000 reads a day):
+// every write fails until midnight Pacific time, so trying again does not help.
+export const isQuota = (e) => e?.code === 'resource-exhausted';
+export const QUOTA_MSG = 'Today’s free Firebase limit is used up. Try again tomorrow, or see README.';
+
+export const report = (e) => {
+  console.warn(e);
+  msg(isQuota(e) ? QUOTA_MSG : `Something went wrong: ${e.code || e.message}. Check the internet connection.`);
+};
 
 // Tap twice, so a stray tap does not delete anything. A second tap within half a second is a double
 // tap and does not count. Returns a function that disarms it.

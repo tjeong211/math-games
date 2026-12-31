@@ -5,6 +5,8 @@
 // mazes/{code}: { host, status: 'lobby' | 'playing' | 'finished', topicId, classId, className, salt,
 //   names: [{ key, name }], goal, minutes, seed, endsAt (null until Start), tries: { key: wrong IDs },
 //   waiting: { key: { uid, why: 'locked' | 'taken' } | null }, saved, createdAt, expireAt }
+// Each student's answers and ID checks go one at a time (a chain per student key); different students
+// are handled at the same time, so a class that answers together is not queued behind one connection.
 // Player docs: see referee.js. Students create auth/{uid} { key, hash } to be checked; the host deletes
 // it after every check (so they can try again) and writes the result on players/{uid} (err, chk).
 import {
@@ -15,8 +17,8 @@ import qrcode from '../../tug/vendor/qrcode.js';
 import { newPlayer } from './engine.js';
 import { TOPICS, topicLabel, pickQuestion } from './topics.js';
 import { mergeGame, MAX_CLASS } from './records.js';
-import { applySub, joinCheck, joinPatch, playerSeed, qSeed, resultOf, backoff, MAX_TRIES } from './referee.js';
-import { $, el, msg, report, twoTap } from './ui.js';
+import { applySub, joinCheck, joinPatch, playerSeed, qSeed, resultOf, backoff, alertAction, isNetwork, MAX_TRIES } from './referee.js';
+import { $, el, msg, report, twoTap, isQuota, QUOTA_MSG } from './ui.js';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
 const SAVED = 'maze-host-game'; // the open game's code, to come back to it after a reload
@@ -37,6 +39,33 @@ export function initGame({ db, auth, show, emu }) {
   const aRef = (uid) => doc(db, 'mazes', code, 'auth', uid);
   const nameOf = (key) => game?.names.find((n) => n.key === key)?.name ?? '?';
 
+  // ---------- Firebase use (free plan: 20,000 writes and 20,000 deletes a day) ----------
+  // Counted in memory for the open game, since this page opened it: the teacher screen's own writes and
+  // deletes, plus the student writes it sees arrive (joins, ID checks, answers). Shown on the end screen.
+  let cost = { writes: 0, deletes: 0 };
+  const batchOf = () => {
+    const b = writeBatch(db);
+    let w = 0, d = 0;
+    return {
+      set(...a) { w++; b.set(...a); return this },
+      update(...a) { w++; b.update(...a); return this },
+      delete(...a) { d++; b.delete(...a); return this },
+      async commit() { await b.commit(); cost.writes += w; cost.deletes += d },
+    };
+  };
+  const upd = async (ref, data) => { await updateDoc(ref, data); cost.writes++ };
+  const del = async (ref) => { await deleteDoc(ref); cost.deletes++ };
+
+  // Today's free limit is used up: say so once, and stop trying again (it cannot work until tomorrow).
+  let outOfQuota = false;
+  function quotaHit(e) {
+    if (!isQuota(e)) return false;
+    console.warn(e);
+    outOfQuota = true;
+    msg(QUOTA_MSG);
+    return true;
+  }
+
   // ---------- questions (memory only) ----------
   const qCache = new Map();
   const makeQ = (key) => (qn, level) => {
@@ -46,7 +75,7 @@ export function initGame({ db, auth, show, emu }) {
   };
   const answerFor = (key) => (qn, level) => makeQ(key)(qn, level).answer;
   // Emulator only: lets the tests read the answer a player is looking at.
-  if (emu) window.__mazeTest = { answer: (uid) => { const p = players[uid]; return p?.q ? makeQ(p.key)(p.q.qn, p.state.level).answer.show : null } };
+  if (emu) window.__mazeTest = { answer: (uid) => { const p = players[uid]; return p?.q ? makeQ(p.key)(p.q.qn, p.state.level).answer.show : null }, cost: () => ({ ...cost }) };
 
   // ---------- set up ----------
   async function showSetup() {
@@ -127,6 +156,8 @@ export function initGame({ db, auth, show, emu }) {
     const g = (await getDoc(mazeRef(c))).data();
     roster = (await getDoc(doc(db, 'rosters', g.classId))).data()?.students ?? [];
     code = c;
+    cost = { writes: 0, deletes: 0 };
+    outOfQuota = false;
     game = g;
     finishing = false;
     subsOn = false;
@@ -142,23 +173,32 @@ export function initGame({ db, auth, show, emu }) {
     // Shown without the query (the QR has it), broken after the host so each part stays whole.
     $('link').replaceChildren(el('span', {}, url.host), el('span', {}, url.pathname));
     $('code').textContent = c;
+    let firstPlayers = true;
     stops.push(
       onSnapshot(mazeRef(c), onGame, report),
+      // A "New ID" or a student added under Classes during the game counts at once.
+      onSnapshot(doc(db, 'rosters', g.classId), (snap) => { if (code === c && snap.exists()) { roster = snap.data().students ?? []; checkAuths() } }, report),
       onSnapshot(sub('players', c), (snap) => {
-        snap.docChanges().forEach((ch) => { if (ch.type === 'removed') delete players[ch.doc.id]; else players[ch.doc.id] = ch.doc.data() });
+        snap.docChanges().forEach((ch) => {
+          if (ch.type === 'removed') delete players[ch.doc.id];
+          else players[ch.doc.id] = ch.doc.data();
+          if (ch.type === 'added' && !firstPlayers && !ch.doc.metadata.hasPendingWrites) cost.writes++; // a student joined
+        });
+        firstPlayers = false;
         render();
         checkAuths();
         // Answers only once the players are known, so none is dropped as "no such player" after a reload.
         if (!subsOn) {
           subsOn = true;
           stops.push(onSnapshot(sub('subs', c), (s2) => {
-            s2.docChanges().forEach((ch) => { if (ch.type === 'added') queueSub(ch.doc) });
+            s2.docChanges().forEach((ch) => { if (ch.type === 'added') { cost.writes++; queueSub(ch.doc) } }); // each one a student's write
           }, report));
         }
       }, report),
       onSnapshot(sub('auth', c), (snap) => {
         auths = {};
         snap.forEach((d) => { auths[d.id] = d.data() });
+        snap.docChanges().forEach((ch) => { if (ch.type === 'added') cost.writes++ }); // a student's ID check
         checkAuths();
       }, report),
     );
@@ -177,6 +217,8 @@ export function initGame({ db, auth, show, emu }) {
     clearTimeout(authTimer);
     authPause = 0;
     authRetry.ok();
+    chains.clear();
+    subFails.clear();
     $('finFail').hidden = true;
     localStorage.removeItem(SAVED);
   }
@@ -192,9 +234,17 @@ export function initGame({ db, auth, show, emu }) {
     render();
   }
 
-  // One write chain for everything the referee does, so two checks never race each other.
-  let chain = Promise.resolve();
-  const later = (fn) => { chain = chain.then(fn).catch(report); return chain };
+  // One chain per student key: that student's ID checks, admits and answers run in order, so two never
+  // race each other (a move between devices included). Different students run at the same time.
+  const chains = new Map(); // student key -> the end of that student's chain
+  function inTurn(key, fn) {
+    const run = (chains.get(key) ?? Promise.resolve()).then(fn);
+    const tail = run.catch(() => {});
+    chains.set(key, tail);
+    tail.then(() => { if (chains.get(key) === tail) chains.delete(key) });
+    return run;
+  }
+  const allDone = () => Promise.all([...chains.values()]);
 
   // ---------- joining ----------
   const checking = new Set();
@@ -206,18 +256,19 @@ export function initGame({ db, auth, show, emu }) {
   const authRetry = backoff({ base: 1000, cap: 30000 });
   let authPause = 0, authTimer = null, authWarned = false;
   function checkAuths() {
-    if (!game || finishing || game.status === 'finished' || Date.now() < authPause) return;
+    if (!game || finishing || outOfQuota || game.status === 'finished' || Date.now() < authPause) return;
     for (const [uid, a] of Object.entries(auths)) {
       if (checking.has(uid) || !players[uid] || done.get(uid) === stamp(a)) continue; // no player doc yet: checked when it arrives
       checking.add(uid);
-      chain = chain.then(() => checkOne(uid, a)).then(() => {
+      inTurn(a.key, () => checkOne(uid, a)).then(() => {
         authRetry.ok();
         if (authWarned) { authWarned = false; msg('') }
         checking.delete(uid);
         checkAuths(); // a newer try may have come meanwhile
       }, (e) => {
-        console.warn(e);
         checking.delete(uid);
+        if (quotaHit(e)) return; // no more tries today
+        console.warn(e);
         const wait = authRetry.fail();
         authPause = Date.now() + wait;
         if (authRetry.fails >= 3 && !authWarned) {
@@ -235,7 +286,7 @@ export function initGame({ db, auth, show, emu }) {
     const tries = game.tries?.[a.key] ?? 0;
     const result = joinCheck({ uid, ...a }, roster, players, tries);
     if (result === 'wait') return;
-    const batch = writeBatch(db);
+    const batch = batchOf();
     batch.delete(aRef(uid));
     const p = players[uid];
     if (result === 'mismatch') batch.delete(pRef(uid)); // the student picks their name again
@@ -259,72 +310,97 @@ export function initGame({ db, auth, show, emu }) {
   }
 
   // Let a student in: their saved level of this topic, or the state of the device they move from.
-  async function admit(uid, batch = writeBatch(db), authGone = false) {
+  async function admit(uid, batch = batchOf(), authGone = false) {
     const p = players[uid];
     if (!p || finishing) return;
     const key = p.key;
     const old = Object.entries(players).find(([u, q]) => u !== uid && q.ok && q.key === key);
     let patch;
     if (old) {
-      const { ok, nick, state, view, events, ev, right, q } = old[1];
-      patch = { ok, nick, state, view, events, ev, right, q, err: null };
+      const { ok, nick, state, view, events, ev, right, q, hadBadge = false } = old[1];
+      patch = { ok, nick, state, view, events, ev, right, q, err: null, hadBadge };
       batch.delete(pRef(old[0]));
     } else {
       const record = (await getDoc(doc(db, 'records', key))).data();
       const level = record?.topics?.[game.topicId]?.level || 1;
-      patch = joinPatch({ nick: nameOf(key), state: newPlayer(playerSeed(game.seed, key), level) }, makeQ(key));
+      const hadBadge = !!record?.topics?.[game.topicId]?.badge; // so the badge message is only for a new badge
+      patch = joinPatch({ nick: nameOf(key), state: newPlayer(playerSeed(game.seed, key), level), hadBadge }, makeQ(key));
     }
     patch.chk = (p.chk ?? 0) + 1;
     batch.update(pRef(uid), patch);
     if (auths[uid] && !authGone) batch.delete(aRef(uid));
-    batch.update(mazeRef(), { [`tries.${key}`]: 0, [`waiting.${key}`]: null });
+    // Only when there is something to clear: each game doc write reaches every student's screen.
+    if (game.tries?.[key] || game.waiting?.[key]) batch.update(mazeRef(), { [`tries.${key}`]: 0, [`waiting.${key}`]: null });
     await batch.commit();
     players[uid] = { ...p, ...patch };
     if (old) delete players[old[0]];
     if (auths[uid]) done.set(uid, stamp(auths[uid]));
   }
 
-  // Approve (after too many wrong IDs) and Move here (the name is playing on another device).
+  // Approve (after too many wrong IDs), Move here (the name is playing on another device) and Dismiss
+  // (too many wrong IDs for a name that is already playing: that device is never let in from here).
   function onAlert(e) {
     const b = e.target.closest('button[data-key]');
     if (!b || !game || finishing) return;
-    const w = game.waiting?.[b.dataset.key];
+    const key = b.dataset.key;
+    const w = game.waiting?.[key];
     b.disabled = true;
-    later(async () => {
+    inTurn(key, async () => {
       if (finishing || !code) return;
-      if (!w || !players[w.uid] || players[w.uid].key !== b.dataset.key) {
-        await updateDoc(mazeRef(), { [`waiting.${b.dataset.key}`]: null }); // that device left
+      // Checked again now: the name may have started playing since the button was drawn.
+      if (!w || !players[w.uid] || players[w.uid].key !== key || alertAction(key, w, players) === 'dismiss') {
+        await upd(mazeRef(), { [`waiting.${key}`]: null }); // dismissed, or that device left
         return;
       }
       await admit(w.uid);
-    });
+    }).catch((err) => { if (!quotaHit(err)) report(err) });
   }
   $('alertsL').onclick = onAlert;
   $('alertsB').onclick = onAlert;
 
   // ---------- answers ----------
+  // A sub that fails for a reason other than the network (a bug, a refusal, a player doc that is gone)
+  // is tried 3 times, then deleted, so it never blocks that student or keeps the warning up.
+  const subFails = new Map(); // sub id -> failures that were not the network
+  let subWarned = false;
   function queueSub(d, c = code) {
-    chain = chain.then(async () => {
+    const s = d.data();
+    inTurn(s.key, async () => {
       if (!code || code !== c || finishing) return;
-      const s = d.data(), p = players[s.uid];
+      const p = players[s.uid];
       // After the time is up an answer is not counted (the page may have been away at time-up): finish runs.
       const open = game.status === 'playing' && !!game.endsAt && Date.now() < game.endsAt.toMillis();
       const out = open && p ? applySub(p, s, answerFor(p.key), makeQ(p.key)) : null;
-      const batch = writeBatch(db);
+      const batch = batchOf();
       if (out) {
         const { state, view, events, ev, right, q } = out.player;
         batch.update(pRef(s.uid), { state, view, events, ev, right, q });
       }
       batch.delete(d.ref);
       await batch.commit();
+      subFails.delete(d.id);
+      if (subWarned) { subWarned = false; msg('') }
       if (out) {
         players[s.uid] = out.player;
         if (out.events.some((x) => x.t === 'escaped')) cheer.set(s.uid, Date.now());
         render();
       }
     }).catch((e) => {
+      if (quotaHit(e)) return; // the sub stays; it cannot be written today
       console.warn(e);
-      msg('Answers are not getting through. Check the internet connection.');
+      if (!isNetwork(e)) {
+        const n = (subFails.get(d.id) ?? 0) + 1;
+        subFails.set(d.id, n);
+        if (n >= 3) {
+          subFails.delete(d.id);
+          console.warn(`Gave up on answer ${d.id} after 3 failures; deleted it.`, e);
+          del(d.ref).catch(console.warn);
+          return;
+        }
+      } else {
+        subWarned = true;
+        msg('Answers are not getting through. Check the internet connection.');
+      }
       setTimeout(() => queueSub(d, c), 1500); // the sub is still there: try again
     });
   }
@@ -345,15 +421,21 @@ export function initGame({ db, auth, show, emu }) {
 
   function renderAlerts(box) {
     const list = Object.entries(game.waiting ?? {}).filter(([, w]) => w && players[w.uid]);
-    box.replaceChildren(...list.map(([key, w]) => el('div', { className: 'alert' },
-      el('b', {}, nameOf(key)),
-      el('span', {}, w.why === 'taken' ? 'wants to join on another device' : `typed a wrong ID ${MAX_TRIES} times`),
-      button(key, w.why === 'taken' ? 'Move here' : 'Approve'))));
+    const text = {
+      move: () => 'wants to join on another device',
+      approve: () => `typed a wrong ID ${MAX_TRIES} times`,
+      dismiss: () => `is already playing. Someone else typed a wrong ID ${MAX_TRIES} times for this name.`,
+    };
+    const label = { move: 'Move here', approve: 'Approve', dismiss: 'Dismiss' };
+    box.replaceChildren(...list.map(([key, w]) => {
+      const act = alertAction(key, w, players);
+      return el('div', { className: 'alert' }, el('b', {}, nameOf(key)), el('span', {}, text[act]()), button(key, label[act], act !== 'dismiss'));
+    }));
     box.hidden = !list.length;
   }
 
-  function button(key, label) {
-    const b = el('button', { type: 'button', className: 'btn primary' }, label);
+  function button(key, label, primary = true) {
+    const b = el('button', { type: 'button', className: primary ? 'btn primary' : 'btn' }, label);
     b.dataset.key = key;
     return b;
   }
@@ -475,10 +557,12 @@ export function initGame({ db, auth, show, emu }) {
   }, 500);
 
   // ---------- controls ----------
-  $('bStart').onclick = () => later(async () => {
+  $('bStart').onclick = async () => {
     if (game?.status !== 'lobby') return;
-    await updateDoc(mazeRef(), { status: 'playing', endsAt: Timestamp.fromMillis(Date.now() + game.minutes * 60e3) });
-  });
+    try {
+      await upd(mazeRef(), { status: 'playing', endsAt: Timestamp.fromMillis(Date.now() + game.minutes * 60e3) });
+    } catch (e) { if (!quotaHit(e)) report(e) }
+  };
   twoTap($('bEnd'), 'Tap again to end', () => finish('Game over'));
   twoTap($('bCancel'), 'Tap again to cancel', () => finish());
 
@@ -494,7 +578,7 @@ export function initGame({ db, auth, show, emu }) {
     finishing = true;
     fin = { code, title, started: !!game.endsAt, rows: null };
     finRetry.ok();
-    await chain.catch(() => {}); // let answers already being written land first
+    await allDone(); // let answers already being written land first
     return runFinish();
   }
 
@@ -505,6 +589,7 @@ export function initGame({ db, auth, show, emu }) {
     try {
       await finishMaze(f.code, f);
     } catch (e) {
+      if (quotaHit(e)) { $('finFail').hidden = false; return } // records are saved at the next sign-in
       console.warn(e);
       const wait = finRetry.fail();
       if (!finRetry.gaveUp) { setTimeout(() => fin === f && runFinish(), wait); return }
@@ -512,9 +597,11 @@ export function initGame({ db, auth, show, emu }) {
       return;
     }
     fin = null;
+    const used = { ...cost };
+    console.info(`Math Maze game ${f.code}: about ${used.writes} Firebase writes and ${used.deletes} deletes (free plan: 20,000 of each a day).`);
     closeGame();
     if (!f.started) { location.hash = 'setup'; return }
-    lastEnd = { title: f.title, rows: f.rows ?? [] };
+    lastEnd = { title: f.title, rows: f.rows ?? [], cost: used };
     location.hash = 'game';
     showEnd();
   }
@@ -527,7 +614,7 @@ export function initGame({ db, auth, show, emu }) {
     if (!snap.exists()) return f.rows ?? [];
     const g = snap.data();
     f.started ??= !!g.endsAt;
-    if (g.status !== 'finished') await updateDoc(ref, { status: 'finished' });
+    if (g.status !== 'finished') await upd(ref, { status: 'finished' });
     if (!f.rows) {
       const docs = (await getDocs(sub('players', c))).docs.map((d) => d.data()).filter((p) => p.ok && p.state);
       const best = new Map(); // one row per student, even if a move left two docs
@@ -539,7 +626,7 @@ export function initGame({ db, auth, show, emu }) {
     }
     if (g.endsAt && !g.saved) await saveRecords(ref, g, f.rows);
     for (const name of ['subs', 'auth', 'players']) await deleteAll(c, name);
-    await deleteDoc(ref);
+    await del(ref);
     return f.rows;
   }
 
@@ -556,12 +643,13 @@ export function initGame({ db, auth, show, emu }) {
       });
       tx.update(ref, { saved: true });
     });
+    cost.writes += rows.length + 1;
   }
 
   async function deleteAll(c, name) {
     const snap = await getDocs(sub(name, c));
     for (let i = 0; i < snap.docs.length; i += 400) {
-      const batch = writeBatch(db);
+      const batch = batchOf();
       snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
       await batch.commit();
     }
@@ -579,6 +667,8 @@ export function initGame({ db, auth, show, emu }) {
       el('th', { className: 'name', scope: 'row' }, l[0]), ...l.slice(1).map((v) => el('td', {}, String(v))))));
     if (!rows.length) $('endTable').tBodies[0].replaceChildren(el('tr', {}, el('td', { colSpan: 7, className: 'nil' }, 'Nobody played.')));
     $('saveNote').textContent = rows.length ? 'Saved to Records. This game’s data is deleted.' : '';
+    const c = lastEnd.cost;
+    $('costNote').textContent = c ? `Firebase use by this game: about ${c.writes.toLocaleString('en-US')} writes and ${c.deletes.toLocaleString('en-US')} deletes (the free plan allows 20,000 of each a day).` : '';
     $('endCopyBox').hidden = true;
     show('end', 'Math Maze');
     if (t) $('topSub').textContent = topicLabel(t);

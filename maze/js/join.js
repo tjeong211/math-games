@@ -9,10 +9,13 @@ import { mazeParts, S } from './draw.js';
 const $ = (id) => document.getElementById(id);
 const SCREENS = ['loading', 'note', 'names', 'idbox', 'wait', 'lobby', 'play', 'end'];
 const CACHE = 'maze-join'; // { code, stats, level } of the last game, for the end screen after a reload (no name)
-const CELL_MS = 120, BACK_MS = 60, ANSWER_WAIT = 8000, CHECK_WAIT = 10000;
+const CELL_MS = 120, BACK_MS = 60, ANSWER_WAIT = 15000, CHECK_WAIT = 10000;
 const BIT = { U: 1, R: 2, D: 4, L: 8 };
 const ARROW = { U: 0, R: 90, D: 180, L: 270 };
 const WORD = { U: 'up', R: 'right', D: 'down', L: 'left' };
+// The free (Spark) plan's daily limit is used up: every write and read fails until midnight Pacific time.
+const QUOTA = 'Today’s free Firebase limit is used up. Try again tomorrow, or see README.';
+const quota = (e) => e?.code === 'resource-exhausted';
 const code = (new URLSearchParams(location.search).get('g') || '').trim().toUpperCase();
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms) => new Promise((r) => setTimeout(r, calm() ? Math.min(ms, 700) : ms));
@@ -55,7 +58,7 @@ async function boot() {
     return note('No connection. Check the Wi-Fi, then reload the page.');
   }
   document.body.dataset.uid = uid;
-  const lost = (e) => { console.warn(e); if (!ended) note('No connection. Check the Wi-Fi, then reload the page.') };
+  const lost = (e) => { console.warn(e); if (!ended) note(quota(e) ? QUOTA : 'No connection. Check the Wi-Fi, then reload the page.') };
   onSnapshot(doc(db, 'mazes', code), (snap) => {
     game = snap.exists() ? snap.data() : null;
     if (game) seenGame = true;
@@ -168,7 +171,7 @@ function svgOf(v, id) {
 
 // ---------- end ----------
 function renderEnd(notFound = false) {
-  let data = me?.ok ? { stats: me.state?.stats, level: me.state?.level, nick: me.nick } : lastIn;
+  let data = me?.ok ? { stats: me.state?.stats, level: me.state?.level, nick: me.nick, had: !!me.hadBadge } : lastIn;
   if (!data) {
     try {
       const c = JSON.parse(localStorage.getItem(CACHE) || 'null');
@@ -201,15 +204,15 @@ function renderEnd(notFound = false) {
     fact(st.right ?? 0, 'right answers'),
     fact(`Lv ${data.level ?? 1}`, 'level now'),
   );
-  $('endBadge').hidden = !st.best?.[5];
+  $('endBadge').hidden = !st.best?.[5] || !!data.had; // only a badge new in this game
   show('end');
 }
 
 let lastIn = null; // the last state seen in this page (the player doc is deleted at the end)
 function remember() {
   if (!me?.ok || !me.state) return;
-  lastIn = { stats: me.state.stats, level: me.state.level, nick: me.nick };
-  try { localStorage.setItem(CACHE, JSON.stringify({ code, stats: me.state.stats, level: me.state.level })) } catch (e) { /* private mode */ }
+  lastIn = { stats: me.state.stats, level: me.state.level, nick: me.nick, had: !!me.hadBadge };
+  try { localStorage.setItem(CACHE, JSON.stringify({ code, stats: me.state.stats, level: me.state.level, had: !!me.hadBadge })) } catch (e) { /* private mode */ }
 }
 
 // ---------- joining ----------
@@ -270,7 +273,7 @@ function fail(err) {
   sending = null;
   render();
   if (!$('idbox').hidden) {
-    $('idFb').textContent = 'That didn’t go through. Check the Wi-Fi and try again.';
+    $('idFb').textContent = quota(err) ? QUOTA : 'That didn’t go through. Check the Wi-Fi and try again.';
     $('idFb').className = 'fb no';
   }
 }
@@ -452,7 +455,7 @@ $('ask').addEventListener('submit', async (e) => {
   } catch (err) {
     console.warn(err);
     if (pendingGo === mine) clearPending();
-    $('fb').textContent = game?.status === 'playing' ? 'That didn’t go through. Check the Wi-Fi and tap Go again.' : '';
+    $('fb').textContent = quota(err) ? QUOTA : game?.status === 'playing' ? 'That didn’t go through. Check the Wi-Fi and tap Go again.' : '';
     setGo();
   }
 });
@@ -511,7 +514,8 @@ async function play(from, p, before) {
   if (escaped) {
     const lv = escaped.level;
     hud(lv, from.shape, from.lives, { ...p.state?.stats });
-    const badge = lv >= 5 && !before?.state?.stats?.best?.[5]; // the first Level 5 escape of this game
+    // The first Level 5 escape of this game, and the record had no badge for this topic before it.
+    const badge = lv >= 5 && !before?.state?.stats?.best?.[5] && !p.hadBadge;
     await popCard(escaped.stars, badge ? 'Topic badge earned!' : lv >= 5 ? 'Level 5 cleared again!' : 'You escaped!',
       lv >= 5 ? 'Keep going: another Level 5 maze!' : `Level ${lv} done. Next: Level ${Math.min(lv + 1, 5)}.`, badge);
   } else if (fresh) {
