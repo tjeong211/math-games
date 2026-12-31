@@ -120,7 +120,7 @@ try {
   const phone = await device('phone', PHONE, { reducedMotion: 'reduce', isMobile: true });
   await phone.click('#nameList button:text-is("Koala")');
   await phone.fill('#sid', idOf('Koala'));
-  await phone.click('#bId');
+  await phone.dblclick('#bId'); // a double tap sends one check
   await phone.waitForSelector('#lobby:not([hidden])');
   const koalaUid = await uidOf(phone);
   step('phone: joined');
@@ -240,6 +240,16 @@ try {
   await fits(ipad, 'iPad landscape');
   await shots(ipad, 'maze-join-play-wide');
   await ipad.setViewportSize(IPAD);
+  // The keyboard: while the answer box has focus the play screen takes the visible height
+  // (a smaller viewport stands in for the iPad keyboard), so the question, answer and Go stay on screen.
+  await ipad.focus('#ans');
+  await ipad.setViewportSize({ width: 820, height: 760 });
+  await until('fitted to the visible part', async () => (await ipad.evaluate(() => document.getElementById('play').style.height)) === '760px');
+  await fits(ipad, 'iPad with the keyboard up');
+  await ipad.screenshot({ path: `${OUT}maze-join-keyboard.png` });
+  await ipad.setViewportSize(IPAD);
+  await ipad.evaluate(() => document.getElementById('ans').blur());
+  await until('back to normal', async () => (await ipad.evaluate(() => document.getElementById('play').style.height)) === '');
   await ipad.click(`#pad button[data-d="${p.view.open[0]}"]`); // unpick
   await ipad.fill('#ans', '');
 

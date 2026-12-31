@@ -75,10 +75,10 @@ body[data-screen=play] .top{display:none}
 .toast svg{width:1.1em;height:1.1em;fill:currentColor;flex:none}
 @keyframes drop{from{transform:translate(-50%,-10px);opacity:0}}
 
-/* the maze picture (maze/js/draw.js) */
+/* the maze picture (maze/js/draw.js). Fog: the month's pastel (--line, from its 3rd colour) dotted with white. */
 .mz{--fl:light-dark(color-mix(in srgb,var(--soft) 40%,#fff),color-mix(in srgb,var(--ink) 20%,var(--card)));
-  --fogb:light-dark(color-mix(in srgb,var(--blue) 25%,#fff),color-mix(in srgb,var(--blue) 26%,var(--card)));
-  --fogd:light-dark(color-mix(in srgb,var(--blue) 7%,#fff),color-mix(in srgb,var(--blue) 50%,var(--card)));
+  --fogb:light-dark(color-mix(in srgb,var(--line) 90%,var(--blue)),color-mix(in srgb,var(--blue) 26%,var(--card)));
+  --fogd:light-dark(color-mix(in srgb,var(--line) 40%,#fff),color-mix(in srgb,var(--blue) 50%,var(--card)));
   --hi:light-dark(color-mix(in srgb,var(--blue) 50%,#fff),color-mix(in srgb,var(--blue) 70%,#fff));--tok:var(--tb,#2f6b5e)}
 .mz .floor{fill:var(--fl)}
 .mz .fogb{fill:var(--fogb)}.mz .fogd{fill:var(--fogd)}
@@ -118,7 +118,11 @@ body[data-screen=play] .top{display:none}
 .pad .hub{grid-area:2/2;place-self:center;width:40%;height:40%;border-radius:50%;background:var(--tb,#2f6b5e);box-shadow:inset 0 -3px 0 #0003}
 .ask .fb{font-size:16px;min-height:1.4em;line-height:1.4}
 
-@media (max-width:440px){.right .lbl,#hShape{display:none}.hud{gap:6px 12px}}
+@media (max-width:440px){.right .lbl{display:none}.hud{gap:6px 8px;padding:5px 10px 5px 5px}.lv{font-size:17px;gap:6px!important}.lv b{padding:1px 8px}
+  .hearts svg{width:19px;height:18px}.stat{font-size:17px}.stat svg{width:18px;height:18px}.tclock{font-size:18px}}
+/* The keyboard is up and little is left (see fitKeyboard in join.js): a smaller picture, no hint line. */
+body.tight .qhead{display:none}
+body.tight .ask .fig,body.tight .ask .fig svg{max-height:90px}
 /* Tablet, portrait: bigger, the picture beside the question. */
 @media (min-width:700px) and (min-height:900px){
   .play{gap:14px;padding-top:max(16px,env(safe-area-inset-top))}

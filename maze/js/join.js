@@ -24,6 +24,7 @@ let picked = null; // { key, name } chosen on the names screen
 let choosing = false; // "Pick your name again" tapped
 let sending = null; // an ID check in progress: { key, hash, chk0, retry, slow }
 let lastEv = null, shown = null, busy = false; // drawn view and the step it shows
+let drawnMe = null; // the player doc the play screen shows
 let dir = null, qnShown = null, pendingGo = null; // { qn, ev, timer }
 
 const nameOf = (key) => game?.names?.find((n) => n.key === key)?.name ?? '';
@@ -104,7 +105,8 @@ function render() {
 function nameScreen() {
   const list = [...(game.names || [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
   const box = $('nameList');
-  if (box.dataset.n !== String(list.length) || box.dataset.code !== code) {
+  const sig = `${code}|${list.map((n) => `${n.key}:${n.name}`).join('|')}`;
+  if (box.dataset.sig !== sig) {
     box.replaceChildren(...list.map((n) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -112,8 +114,7 @@ function nameScreen() {
       b.dataset.key = n.key;
       return b;
     }));
-    box.dataset.n = String(list.length);
-    box.dataset.code = code;
+    box.dataset.sig = sig;
   }
   show('names');
 }
@@ -126,6 +127,7 @@ function idScreen(err = '') {
   $('idFb').className = err ? 'fb no' : 'fb';
   $('bId').disabled = false;
   $('bId').textContent = 'Join';
+  $('bNotMe').hidden = false;
   show('idbox');
   if (was) $('sid').focus({ preventScroll: true });
   const mark = err ? `${me?.chk}` : '';
@@ -139,7 +141,10 @@ function checking() {
   $('bId').disabled = true;
   $('bId').textContent = 'Checking…';
   $('idFb').className = 'fb';
-  $('idFb').textContent = sending.slow ? 'Still checking… Your teacher’s screen needs to be open.' : '';
+  // The teacher has to let this device in (too many tries, or the name is in use elsewhere).
+  const held = game?.waiting?.[sending.key]?.uid === uid || (me?.key === sending.key && ['locked', 'taken'].includes(me?.err));
+  $('idFb').textContent = held ? 'Waiting for your teacher…' : sending.slow ? 'Still checking… Your teacher’s screen needs to be open.' : '';
+  $('bNotMe').hidden = !held;
   show('idbox');
 }
 
@@ -231,11 +236,14 @@ $('fId').addEventListener('submit', async (e) => {
   if (!picked || sending) return;
   if (!id) { $('idFb').textContent = 'Type your student ID.'; $('idFb').className = 'fb no'; return $('sid').focus() }
   if (!game || !['lobby', 'playing'].includes(game.status)) return;
-  sending = { key: picked.key, name: picked.name, hash: await sha256(`${game.salt}:${id}`), chk0: me?.chk ?? 0, retry: false, slow: false };
-  const mine = sending;
-  setTimeout(() => { if (sending === mine) { mine.slow = true; render() } }, CHECK_WAIT);
+  // The guard goes up before the hash is ready, so a second tap on Join does nothing.
+  const mine = { key: picked.key, name: picked.name, hash: null, chk0: me?.chk ?? 0, retry: false, slow: false };
+  sending = mine;
   render();
+  setTimeout(() => { if (sending === mine) { mine.slow = true; render() } }, CHECK_WAIT);
   try {
+    mine.hash = await sha256(`${game.salt}:${id}`);
+    if (sending !== mine) return; // "Pick your name again" meanwhile
     if (!me) await makePlayer(mine);
     await makeAuth(mine);
   } catch (err) {
@@ -276,7 +284,7 @@ function onMe() {
   } else if (!me && wasIn) {
     movedAt = Date.now();
   }
-  const s = sending;
+  const s = sending?.hash ? sending : null; // nothing sent yet while the hash is being made
   if (s) {
     if (!me) {
       // The teacher screen let go of an old name (this student picked another): join again with the new one.
@@ -308,14 +316,14 @@ function playScreen() {
 function onStep() {
   if (lastEv === null || !shown) { lastEv = me.ev; return } // first sight (or a reload): no animation
   if (me.ev === lastEv) { if (!busy && !$('play').hidden) drawStatic(me); return }
-  const from = shown, p = me;
+  const from = shown, p = me, before = drawnMe;
   const one = p.ev === lastEv + 1 && !busy && game?.status === 'playing' && !$('play').hidden;
   lastEv = p.ev;
   clearPending();
   if (!one) { if (!busy) drawStatic(p); return }
   busy = true;
   document.body.dataset.busy = '1'; // for the tests
-  play(from, p).catch(console.warn).finally(() => {
+  play(from, p, before).catch(console.warn).finally(() => {
     busy = false;
     delete document.body.dataset.busy;
     if (me?.ok) drawStatic(me);
@@ -327,6 +335,7 @@ function onStep() {
 function drawStatic(p) {
   if (!p?.view) return;
   document.body.dataset.ev = String(p.ev ?? ''); // for the tests: the step on screen
+  drawnMe = p;
   if (dir && !p.view.open?.includes(dir)) dir = null;
   drawBoard(p.view, { pick: dir });
   hud(p.state?.level ?? p.view.level, p.view.shape, p.state?.lives ?? p.view.lives, p.state?.stats);
@@ -456,7 +465,7 @@ function clearPending() {
 
 // ---------- one step, animated ----------
 // from: the view on screen before the answer; p: the player doc after it.
-async function play(from, p) {
+async function play(from, p, before) {
   const ev = p.events || [];
   const walk = ev.find((x) => x.t === 'walk');
   const random = ev.find((x) => x.t === 'random');
@@ -502,8 +511,9 @@ async function play(from, p) {
   if (escaped) {
     const lv = escaped.level;
     hud(lv, from.shape, from.lives, { ...p.state?.stats });
-    await popCard(escaped.stars, lv >= 5 ? 'Topic badge earned!' : 'You escaped!',
-      lv >= 5 ? `You escaped Level 5. Keep going: more Level 5 mazes!` : `Level ${lv} done. Next: Level ${Math.min(lv + 1, 5)}.`, lv >= 5);
+    const badge = lv >= 5 && !before?.state?.stats?.best?.[5]; // the first Level 5 escape of this game
+    await popCard(escaped.stars, badge ? 'Topic badge earned!' : lv >= 5 ? 'Level 5 cleared again!' : 'You escaped!',
+      lv >= 5 ? 'Keep going: another Level 5 maze!' : `Level ${lv} done. Next: Level ${Math.min(lv + 1, 5)}.`, badge);
   } else if (fresh) {
     await popCard(0, 'Out of hearts', 'Here is a new maze with 3 hearts. You can do it!');
   }
@@ -599,5 +609,21 @@ function fitPic() {
   });
 }
 addEventListener('resize', fitPic);
+
+// iPad Safari puts the keyboard over the page without resizing it. While the answer box has focus, the
+// play screen takes the visible part (window.visualViewport), so the question, the answer box and Go
+// stay on screen; the maze shrinks. Back to normal on blur.
+function fitKeyboard() {
+  const vv = window.visualViewport, play = $('play');
+  const on = !!vv && document.activeElement === $('ans') && !play.hidden;
+  play.style.height = on ? `${Math.round(vv.height)}px` : '';
+  play.style.transform = on && vv.offsetTop ? `translateY(${Math.round(vv.offsetTop)}px)` : '';
+  document.body.classList.toggle('kb', on);
+  document.body.classList.toggle('tight', on && vv.height < 640);
+}
+$('ans').addEventListener('focus', fitKeyboard);
+$('ans').addEventListener('blur', () => setTimeout(fitKeyboard, 0));
+window.visualViewport?.addEventListener('resize', fitKeyboard);
+window.visualViewport?.addEventListener('scroll', fitKeyboard);
 
 boot();
