@@ -5,7 +5,7 @@
   "scripts": {
     "build:fb": "esbuild tug/vendor/build.mjs --bundle --format=esm --minify --outfile=tug/vendor/firebase.js",
     "test": "npm run test:unit && npm run test:rules && npm run test:e2e",
-    "test:unit": "node --test tests/answers.test.mjs tests/gen-framework.test.mjs tests/gen-u5.test.mjs tests/gen-u1.test.mjs tests/gen-u2.test.mjs tests/gen-u3.test.mjs tests/gen-u4.test.mjs tests/gen-names.test.mjs tests/game.test.mjs tests/maze-engine.test.mjs",
+    "test:unit": "node --test tests/answers.test.mjs tests/gen-framework.test.mjs tests/gen-u5.test.mjs tests/gen-u1.test.mjs tests/gen-u2.test.mjs tests/gen-u3.test.mjs tests/gen-u4.test.mjs tests/gen-names.test.mjs tests/game.test.mjs tests/maze-engine.test.mjs tests/maze-topics.test.mjs",
     "test:rules": "firebase emulators:exec --project demo-tug --only firestore \"node --test tests/rules.test.mjs\"",
     "test:page": "firebase emulators:exec --project demo-tug --only firestore,auth \"node tests/test-page.mjs\"",
     "test:e2e": "firebase emulators:exec --project demo-tug --only firestore,auth \"node tests/host.e2e.mjs && node tests/join.e2e.mjs && node tests/full-game.e2e.mjs && node tests/home.e2e.mjs\""
