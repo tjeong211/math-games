@@ -608,7 +608,7 @@ function fitPic() {
     if (z < 1 && !(inner instanceof SVGElement)) inner.style.zoom = String(Math.max(0.4, z));
   });
 }
-addEventListener('resize', fitPic);
+addEventListener('resize', () => { fitPic(); fitKeyboard() });
 
 // iPad Safari puts the keyboard over the page without resizing it. While the answer box has focus, the
 // play screen takes the visible part (window.visualViewport), so the question, the answer box and Go
