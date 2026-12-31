@@ -24,6 +24,7 @@
 - Files: `maze/js/host*.js` (teacher screen), `classes.js`, `records-view.js`, `engine.js` (maze rules), `referee.js` (checks submissions), `topics.js`, `records.js`, `join.js` (student), `draw.js` (drawing, shared).
 - `maze/join.html` must never load `maze/js/engine.js`, `topics.js`, `records.js`, `referee.js`, `tug/js/gen/`, `tug/js/answers.js`, `tug/js/game.js` or `data/games.js`.
 - Student IDs are never stored, only salted SHA-256 hashes, in `rosters/` (and, during a game, in the join request the teacher screen checks).
-- Maze records (`records/`) are teacher-only and kept across games (teacher's choice, 2026-12-31). This replaces the Tug name-deletion rule for Maze only. Game, player, auth and sub docs are deleted when the game is finished or a day old. Never put student names or IDs in the repo or tests.
+- Class rosters (`rosters/`, names and ID hashes) and maze records (`records/`) are teacher-only and kept across games until the teacher deletes them (teacher's choice, 2026-12-31). This replaces the Tug name-deletion rule for Maze only. Game, player, auth and sub docs are deleted when the game is finished or a day old.
+- Free plan budget: about 2 writes and 1 delete per answer, so about 3 games a day (README "How many games a day?"). Do not add writes per answer without checking that budget. Never put student names or IDs in the repo or tests.
 - At most 50 students per class (`MAX_CLASS` in `records.js`, and `firestore.rules`).
 - After any change to `firestore.rules`, the teacher must paste the whole file into the Firebase console and publish it again.
