@@ -524,6 +524,8 @@ async function playGame(page, t, shot) {
   await setDoc(g2ref, { endsAt: Timestamp.fromMillis(Date.now() - 1000) }, { merge: true });
   const x3 = await P2();
   await addDoc(collection(u2.db, 'mazes', code2, 'subs'), { uid: u2.uid, key: u2.key, qn: x3.q.qn, dir: x3.view.open[0], text: 'late', at: serverTimestamp(), expireAt: exp2 });
+  // As if the teacher page had written 'finished' and then closed before saving and cleaning up.
+  await setDoc(g2ref, { status: 'finished' }, { merge: true });
   await page.goto(URL0);
   await page.waitForSelector('#end:not([hidden])');
   assert.equal(await page.locator('#endTitle').innerText(), 'Time’s up!');
@@ -535,7 +537,7 @@ async function playGame(page, t, shot) {
   assert.match(await page.locator('#endTable tbody').innerText(), /Toad\s+1\s+1/);
   await page.click('#bDone');
   await page.waitForSelector('#home:not([hidden])');
-  step('time up while away: late answer ignored, records saved once, Time’s up! table');
+  step('time up while away, ending left half done: resumed on load, late answer ignored, records saved once');
 
   // A day-old game is cleaned up at sign-in (its unsaved records first).
   const oldCode = 'ZZZZ';

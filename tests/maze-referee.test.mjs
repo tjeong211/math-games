@@ -114,3 +114,19 @@ test('resultOf: one finished game for records and the end table', () => {
   const st = p.state.stats;
   assert.deepEqual(r, { topicId: 'u2b', date: '2027-01-05', right: st.right, tried: st.tried, escaped: st.escaped, stars: st.stars, level: p.state.level, best: st.best, goal: 4, grade: Math.min(100, Math.round((100 * st.right) / 4)) });
 });
+
+test('backoff: 1 s, 2 s, 4 s … up to the cap; a success starts again; give up after the limit', async () => {
+  const { backoff } = await import('../maze/js/referee.js');
+  const b = backoff({ base: 1000, cap: 30000, limit: 4 });
+  assert.equal(b.fails, 0);
+  assert.deepEqual([1, 2, 3].map(() => b.fail()), [1000, 2000, 4000]);
+  assert.equal(b.gaveUp, false);
+  assert.equal(b.fail(), 8000);
+  assert.equal(b.gaveUp, true, 'four failures in a row');
+  b.ok();
+  assert.equal(b.fails, 0);
+  assert.equal(b.gaveUp, false);
+  const c = backoff({ base: 1000, cap: 30000 });
+  assert.deepEqual(Array.from({ length: 8 }, () => c.fail()), [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  assert.equal(c.gaveUp, false, 'no limit: never gives up');
+});

@@ -76,3 +76,15 @@ export function resultOf(player, { topicId, goal }, date) {
   const { right, tried, escaped, stars, best } = player.state.stats;
   return { topicId, date, right, tried, escaped, stars, level: player.state.level, best, goal, grade: gradeFor(right, goal) };
 }
+
+// Waits between tries after failures: base, 2 × base, 4 × base … up to cap. ok() starts again.
+// gaveUp: limit failures in a row (never, without a limit).
+export function backoff({ base = 1000, cap = 30000, limit = Infinity } = {}) {
+  let fails = 0;
+  return {
+    get fails() { return fails },
+    get gaveUp() { return fails >= limit },
+    fail() { fails++; return Math.min(cap, base * 2 ** (fails - 1)) },
+    ok() { fails = 0 },
+  };
+}

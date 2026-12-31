@@ -82,6 +82,9 @@ dialog.ask{width:min(520px,94vw)}
 .hist td{white-space:nowrap}
 .hist td:nth-child(2){white-space:normal;text-align:start}
 
+.finfail{display:flex;align-items:center;gap:14px;border:2px solid var(--neg);color:var(--neg)}
+.finfail span{flex:1}
+
 /* set up */
 .step h2{font-size:24px;margin-bottom:12px}
 .topics{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}

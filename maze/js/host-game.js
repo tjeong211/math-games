@@ -15,7 +15,7 @@ import qrcode from '../../tug/vendor/qrcode.js';
 import { newPlayer } from './engine.js';
 import { TOPICS, topicLabel, pickQuestion } from './topics.js';
 import { mergeGame, MAX_CLASS } from './records.js';
-import { applySub, joinCheck, joinPatch, playerSeed, qSeed, resultOf, MAX_TRIES } from './referee.js';
+import { applySub, joinCheck, joinPatch, playerSeed, qSeed, resultOf, backoff, MAX_TRIES } from './referee.js';
 import { $, el, msg, report, twoTap } from './ui.js';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
@@ -29,7 +29,7 @@ export function initGame({ db, auth, show, emu }) {
   const setup = { topicId: null, classId: null, minutes: 40, goal: 20, ...JSON.parse(localStorage.getItem(SETUP) || '{}') };
   let classes = [];
   let code = null, game = null, roster = [], players = {}, auths = {}, stops = [];
-  let finishing = false, ending = false, lastEnd = null, subsOn = false;
+  let finishing = false, lastEnd = null, subsOn = false;
 
   const mazeRef = (c = code) => doc(db, 'mazes', c);
   const sub = (name, c = code) => collection(db, 'mazes', c, name);
@@ -174,6 +174,10 @@ export function initGame({ db, auth, show, emu }) {
     qCache.clear();
     checking.clear();
     done.clear();
+    clearTimeout(authTimer);
+    authPause = 0;
+    authRetry.ok();
+    $('finFail').hidden = true;
     localStorage.removeItem(SAVED);
   }
 
@@ -183,7 +187,8 @@ export function initGame({ db, auth, show, emu }) {
       return;
     }
     game = snap.data();
-    if (game.status === 'finished' && !finishing) return void finish();
+    // Finished but not cleaned up (the page closed or failed while ending it): do the rest now.
+    if (game.status === 'finished' && !finishing) return void finish(game.endsAt && Date.now() >= game.endsAt.toMillis() ? 'Time’s up!' : 'Game over');
     render();
   }
 
@@ -197,12 +202,31 @@ export function initGame({ db, auth, show, emu }) {
   // page, so a doc is told apart by its time, not by the uid.
   const done = new Map();
   const stamp = (a) => a.at?.toMillis?.() ?? 0;
+  // After a failed check, wait (1 s, 2 s, 4 s … 30 s) before checking again; warn after 3 in a row.
+  const authRetry = backoff({ base: 1000, cap: 30000 });
+  let authPause = 0, authTimer = null, authWarned = false;
   function checkAuths() {
-    if (!game || finishing || game.status === 'finished') return;
+    if (!game || finishing || game.status === 'finished' || Date.now() < authPause) return;
     for (const [uid, a] of Object.entries(auths)) {
       if (checking.has(uid) || !players[uid] || done.get(uid) === stamp(a)) continue; // no player doc yet: checked when it arrives
       checking.add(uid);
-      later(() => checkOne(uid, a)).finally(() => { checking.delete(uid); checkAuths() }); // a newer try may have come meanwhile
+      chain = chain.then(() => checkOne(uid, a)).then(() => {
+        authRetry.ok();
+        if (authWarned) { authWarned = false; msg('') }
+        checking.delete(uid);
+        checkAuths(); // a newer try may have come meanwhile
+      }, (e) => {
+        console.warn(e);
+        checking.delete(uid);
+        const wait = authRetry.fail();
+        authPause = Date.now() + wait;
+        if (authRetry.fails >= 3 && !authWarned) {
+          authWarned = true;
+          msg('Some students cannot be let in right now. Check the internet connection. Trying again…');
+        }
+        clearTimeout(authTimer);
+        authTimer = setTimeout(checkAuths, wait);
+      });
     }
   }
 
@@ -447,10 +471,7 @@ export function initGame({ db, auth, show, emu }) {
     if (game?.status !== 'playing' || !code) return;
     renderClock();
     if ([...cheer.values()].some((t) => Date.now() - t < 4500)) render();
-    if (!ending && !retry.stop && Date.now() >= game.endsAt.toMillis() && Date.now() >= retry.at) {
-      ending = true;
-      finish('Time’s up!', true).finally(() => { ending = false });
-    }
+    if (!finishing && Date.now() >= game.endsAt.toMillis()) finish('Time’s up!');
   }, 500);
 
   // ---------- controls ----------
@@ -458,57 +479,68 @@ export function initGame({ db, auth, show, emu }) {
     if (game?.status !== 'lobby') return;
     await updateDoc(mazeRef(), { status: 'playing', endsAt: Timestamp.fromMillis(Date.now() + game.minutes * 60e3) });
   });
-  twoTap($('bEnd'), 'Tap again to end', () => { Object.assign(retry, { fails: 0, at: 0, stop: false }); return finish('Game over') });
+  twoTap($('bEnd'), 'Tap again to end', () => finish('Game over'));
   twoTap($('bCancel'), 'Tap again to cancel', () => finish());
 
   // ---------- finish ----------
   // Saves every admitted player to records once (the saved flag), then deletes the game's data.
+  // Each step can be done again, so a failure anywhere is retried from where it stopped: 2, 4, 8 s,
+  // then one message with Try again. A reload that finds status 'finished' runs the same steps.
   // title: the end screen's heading; none for Cancel game (back to set up).
-  // Time-up finish tries again a few times (2, 4, 8 s), then stops with one message.
-  const retry = { fails: 0, at: 0, stop: false };
-  async function finish(title = 'Game over', auto = false) {
+  const finRetry = backoff({ base: 2000, cap: 30000, limit: 4 });
+  let fin = null; // { code, title, started, rows } while finishing
+  async function finish(title = 'Game over') {
     if (!code || finishing) return;
     finishing = true;
-    const c = code, started = !!game.endsAt;
-    try {
-      await chain; // let answers already being written land first
-      const rows = await finishMaze(c);
-      closeGame();
-      if (!started) { location.hash = 'setup'; return }
-      lastEnd = { title, rows };
-      location.hash = 'game';
-      showEnd();
-      Object.assign(retry, { fails: 0, at: 0, stop: false });
-    } catch (e) {
-      finishing = false;
-      if (!auto) return report(e);
-      console.warn(e);
-      retry.fails++;
-      retry.at = Date.now() + 1000 * 2 ** retry.fails;
-      if (retry.fails >= 4) {
-        retry.stop = true;
-        msg('The time is up, but the game could not be ended. Check the internet connection, then tap End game.');
-      }
-    }
+    fin = { code, title, started: !!game.endsAt, rows: null };
+    finRetry.ok();
+    await chain.catch(() => {}); // let answers already being written land first
+    return runFinish();
   }
 
-  async function finishMaze(c) {
+  async function runFinish() {
+    const f = fin;
+    if (!f) return;
+    $('finFail').hidden = true;
+    try {
+      await finishMaze(f.code, f);
+    } catch (e) {
+      console.warn(e);
+      const wait = finRetry.fail();
+      if (!finRetry.gaveUp) { setTimeout(() => fin === f && runFinish(), wait); return }
+      $('finFail').hidden = false;
+      return;
+    }
+    fin = null;
+    closeGame();
+    if (!f.started) { location.hash = 'setup'; return }
+    lastEnd = { title: f.title, rows: f.rows ?? [] };
+    location.hash = 'game';
+    showEnd();
+  }
+  $('bFinRetry').onclick = () => { finRetry.ok(); runFinish() };
+
+  // f: { started, rows } kept between tries, so the end table survives a try that already deleted players.
+  async function finishMaze(c, f = {}) {
     const ref = mazeRef(c);
     const snap = await getDoc(ref);
-    if (!snap.exists()) return [];
+    if (!snap.exists()) return f.rows ?? [];
     const g = snap.data();
+    f.started ??= !!g.endsAt;
     if (g.status !== 'finished') await updateDoc(ref, { status: 'finished' });
-    const docs = (await getDocs(sub('players', c))).docs.map((d) => d.data()).filter((p) => p.ok && p.state);
-    const best = new Map(); // one row per student, even if a move left two docs
-    for (const p of docs) if (!best.has(p.key) || (best.get(p.key).ev ?? 0) < (p.ev ?? 0)) best.set(p.key, p);
-    const date = today();
-    const rows = [...best.values()].map((p) => ({ key: p.key, name: p.nick, ...resultOf(p, g, date) })).sort(byName);
-    if (g.endsAt && !g.saved) await saveRecords(ref, g, rows);
+    if (!f.rows) {
+      const docs = (await getDocs(sub('players', c))).docs.map((d) => d.data()).filter((p) => p.ok && p.state);
+      const best = new Map(); // one row per student, even if a move left two docs
+      for (const p of docs) if (!best.has(p.key) || (best.get(p.key).ev ?? 0) < (p.ev ?? 0)) best.set(p.key, p);
+      const date = today();
+      f.rows = [...best.values()].map((p) => ({ key: p.key, name: p.nick, ...resultOf(p, g, date) })).sort(byName);
+      f.rows.topicId = g.topicId;
+      f.rows.goal = g.goal;
+    }
+    if (g.endsAt && !g.saved) await saveRecords(ref, g, f.rows);
     for (const name of ['subs', 'auth', 'players']) await deleteAll(c, name);
     await deleteDoc(ref);
-    rows.topicId = g.topicId;
-    rows.goal = g.goal;
-    return rows;
+    return f.rows;
   }
 
   // All records and the saved flag in one transaction, so a second finish never adds a game twice.
