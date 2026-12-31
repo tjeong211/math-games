@@ -1,0 +1,250 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  makeMaze, newPlayer, step, view, mazeOf, openDirs, cellKind, neighbor, hasSeen, targetFor, SHAPES, BIT, LIVES,
+} from '../maze/js/engine.js';
+
+const LEVELS = [1, 2, 3, 4, 5, 8, 10, 15];
+const BACK = { U: 'D', D: 'U', L: 'R', R: 'L' };
+const cellsOf = (m) => [...m.mask].flatMap((c, i) => (c === '1' ? [i] : []));
+const rows = (m) => Array.from({ length: m.h }, (_, y) => m.mask.slice(y * m.w, (y + 1) * m.w));
+const runs = (row) => row.split(/0+/).filter(Boolean).map((s) => s.length);
+const width = (row) => row.split('1').length - 1;
+
+// Walls drawn as text, for checking shapes by eye: MAZE_SHOW=1 node --test tests/maze-engine.test.mjs
+function ascii(m) {
+  const g = Array.from({ length: m.h * 2 + 1 }, () => new Array(m.w * 4 + 1).fill(' '));
+  for (const c of cellsOf(m)) {
+    const x = (c % m.w) * 4;
+    const y = Math.floor(c / m.w) * 2;
+    for (const [dx, dy] of [[0, 0], [4, 0], [0, 2], [4, 2]]) g[y + dy][x + dx] = '+';
+    if (!(m.open[c] & BIT.U)) g[y].splice(x + 1, 3, '-', '-', '-');
+    if (!(m.open[c] & BIT.D)) g[y + 2].splice(x + 1, 3, '-', '-', '-');
+    if (!(m.open[c] & BIT.L)) g[y + 1][x] = '|';
+    if (!(m.open[c] & BIT.R)) g[y + 1][x + 4] = '|';
+    if (c === m.start) g[y + 1][x + 2] = 'S';
+    if (c === m.exit) g[y + 1][x + 2] = 'E';
+  }
+  return g.map((r) => r.join('').trimEnd()).join('\n');
+}
+
+// Breadth-first: the directions from a to b.
+function route(m, a, b) {
+  const way = new Map([[a, []]]);
+  for (const [c, p] of way) {
+    for (const d of openDirs(m, c)) if (!way.has(neighbor(m, c, d))) way.set(neighbor(m, c, d), [...p, d]);
+  }
+  return { way: way.get(b), reached: way.size };
+}
+
+// Follow one direction through the corridors, as step() does.
+function walk(m, cell, d) {
+  let c = neighbor(m, cell, d);
+  while (cellKind(m, c) === 'corridor') {
+    d = openDirs(m, c).find((x) => x !== BACK[d]);
+    c = neighbor(m, c, d);
+  }
+  return c;
+}
+
+// First player (by seed) and direction for which walking from the start ends in this kind of cell.
+function findStart(kind) {
+  for (let seed = 1; seed < 500; seed++) {
+    const s = newPlayer(seed);
+    const m = mazeOf(s);
+    const dir = openDirs(m, s.cell).find((d) => cellKind(m, walk(m, s.cell, d)) === kind);
+    if (dir) return { s, m, dir };
+  }
+  throw new Error(`no ${kind} next to any start`);
+}
+
+// Answer every question right along the shortest way out.
+function escape(s) {
+  const m = mazeOf(s);
+  const level = s.level;
+  let events;
+  while (s.level === level) ({ state: s, events } = step(s, { dir: route(m, s.cell, m.exit).way[0], right: true }));
+  return { s, events };
+}
+
+test('same level, seed and shape give the same maze', () => {
+  for (const shape of [undefined, ...SHAPES]) assert.deepEqual(makeMaze(3, 77, shape), makeMaze(3, 77, shape));
+  assert.notDeepEqual(makeMaze(3, 77, 'square').open, makeMaze(3, 78, 'square').open);
+});
+
+test('the seed picks different shapes', () => {
+  const seen = new Set(Array.from({ length: 80 }, (_, i) => makeMaze(1, i).shape));
+  assert.equal(seen.size, SHAPES.length);
+});
+
+test('every maze is perfect, reachable, edge to edge, with about the wanted intersections', (t) => {
+  for (const shape of SHAPES) {
+    const table = [];
+    for (const level of LEVELS) {
+      let junctions = 0, path = 0, onPath = 0, size;
+      const N = 40;
+      for (let seed = 1; seed <= N; seed++) {
+        const m = makeMaze(level, seed * 7919, shape);
+        const cells = cellsOf(m);
+        const links = cells.reduce((n, c) => n + openDirs(m, c).length, 0) / 2;
+        assert.equal(links, cells.length - 1);
+        for (const c of cells) {
+          for (const d of openDirs(m, c)) {
+            assert.equal(m.mask[neighbor(m, c, d)], '1');
+            assert.ok(openDirs(m, neighbor(m, c, d)).includes(BACK[d]));
+          }
+        }
+        const { way, reached } = route(m, m.start, m.exit);
+        assert.equal(reached, cells.length, 'all cells reachable');
+        assert.ok(way.length >= Math.max(m.w, m.h) - 1, 'exit is far');
+        let c = m.start, forks = 0;
+        for (const d of way) {
+          if (cellKind(m, c) === 'intersection') forks++;
+          c = neighbor(m, c, d);
+        }
+        assert.ok(forks >= 2, `${shape} level ${level}: ${forks} decisions`);
+        junctions += cells.filter((i) => openDirs(m, i).length >= 3).length;
+        path += way.length;
+        onPath += forks;
+        size = `${m.w}x${m.h}/${cells.length}`;
+      }
+      const avg = junctions / N;
+      assert.ok(Math.abs(avg - targetFor(level)) <= Math.max(1.5, targetFor(level) * 0.12), `${shape} ${level}: ${avg}`);
+      table.push(`L${level} ${size} j=${avg.toFixed(1)} path=${(path / N).toFixed(0)} q=${(onPath / N).toFixed(1)}`);
+    }
+    t.diagnostic(`${shape}: ${table.join(' | ')}`);
+  }
+});
+
+test('shapes are one piece, at least 2 cells wide, mirrored, and look like themselves', () => {
+  for (const shape of SHAPES) {
+    for (const level of [1, 4, 8, 12]) {
+      const m = makeMaze(level, 5, shape);
+      const r = rows(m);
+      for (const c of cellsOf(m)) {
+        const x = c % m.w, y = Math.floor(c / m.w);
+        const has = (a, b) => r[b]?.[a] === '1';
+        const wide = [-1, 0].some((i) => [-1, 0].some((j) =>
+          [0, 1].every((p) => [0, 1].every((q) => has(x + i + p, y + j + q)))));
+        assert.ok(wide, `${shape} level ${level}: thin cell ${x},${y}`);
+      }
+      for (const row of r) assert.equal(row, [...row].reverse().join(''), `${shape} mirrored`);
+      const top = r[0], bottom = r.at(-1), widest = Math.max(...r.map(width));
+      const at = (f) => width(r[Math.floor(f * (m.h - 1))]);
+      if (shape === 'square') assert.ok(!m.mask.includes('0'));
+      if (shape === 'circle') assert.ok(width(top) < widest && width(bottom) === width(top));
+      if (shape === 'hexagon') assert.ok(width(top) > 2 && width(top) < widest && at(0.5) === widest);
+      if (shape === 'diamond') assert.ok(width(top) <= 4 && width(bottom) <= 4 && at(0.5) === widest);
+      if (shape === 'triangle') {
+        assert.ok(width(top) === 2 && width(bottom) === widest);
+        r.slice(1).forEach((row, i) => assert.ok(width(row) >= width(r[i])));
+      }
+      if (shape === 'heart') {
+        assert.equal(runs(top).length, 2, 'two lobes');
+        assert.ok(width(top) > width(bottom) && at(0.25) > at(0.8) && width(bottom) <= 4);
+      }
+      if (shape === 'star') {
+        assert.ok(runs(top).length === 1 && width(top) === 2, 'top point');
+        const arms = r.findIndex((row) => width(row) >= widest - 2);
+        assert.ok(arms > 0 && arms < m.h / 2 && width(r[arms - 1]) <= widest - 4, 'two side points');
+        assert.equal(runs(bottom).length, 2, 'two legs');
+      }
+    }
+  }
+  if (process.env.MAZE_SHOW) for (const s of ['heart', 'star']) console.log(ascii(makeMaze(1, 3, s)));
+});
+
+test('cell kinds', () => {
+  const m = makeMaze(2, 9, 'square');
+  assert.equal(cellKind(m, m.start), 'intersection');
+  assert.equal(cellKind(m, m.exit), 'exit');
+  for (const c of cellsOf(m)) {
+    if (c === m.start || c === m.exit) continue;
+    const n = openDirs(m, c).length;
+    assert.equal(cellKind(m, c), n >= 3 ? 'intersection' : n === 2 ? 'corridor' : 'deadend');
+  }
+});
+
+test('a wrong answer moves randomly, never straight back, and can be replayed', () => {
+  let checked = 0;
+  for (let seed = 1; seed < 150; seed++) {
+    let s = newPlayer(seed);
+    for (let i = 0; i < 15; i++) {
+      const m = mazeOf(s);
+      const open = openDirs(m, s.cell);
+      const input = { dir: open[0], right: false };
+      const a = step(s, input);
+      assert.deepEqual(step(s, input), a);
+      const { dir } = a.events[0];
+      assert.equal(a.events[0].t, 'random');
+      assert.ok(open.includes(dir));
+      if (s.cell !== m.start && open.length > 1) {
+        assert.notEqual(dir, s.from);
+        checked++;
+      }
+      s = a.state;
+    }
+  }
+  assert.ok(checked > 100);
+});
+
+test('a dead end costs a life and returns to the intersection; the path stays seen', () => {
+  const { s, dir } = findStart('deadend');
+  const before = JSON.stringify(s);
+  const { state, events } = step(s, { dir, right: true });
+  assert.equal(JSON.stringify(s), before, 'input not changed');
+  assert.deepEqual(events.map((e) => e.t), ['walk', 'deadend', 'lifeLost', 'back']);
+  assert.equal(events[3].to, s.cell);
+  assert.equal(state.cell, s.cell);
+  assert.equal(state.from, s.from);
+  assert.equal(state.lives, LIVES - 1);
+  assert.equal(state.stats.lost, 1);
+  for (const c of events[0].path) assert.ok(hasSeen(state.seen, c));
+});
+
+test('out of lives gives a new maze of the same level with full lives', () => {
+  let { s, dir } = findStart('deadend');
+  const { ms, shape } = s;
+  let events;
+  for (let i = 0; i < LIVES; i++) ({ state: s, events } = step(s, { dir, right: true }));
+  assert.deepEqual(events.at(-1), { t: 'newMaze', reason: 'outOfLives' });
+  assert.equal(s.level, 1);
+  assert.equal(s.lives, LIVES);
+  assert.notEqual(s.ms, ms);
+  assert.notEqual(s.shape, shape);
+  assert.equal(s.cell, mazeOf(s).start);
+  assert.equal(s.stats.lost, LIVES);
+  assert.deepEqual(Object.keys(view(s).cells), [String(s.cell)]);
+});
+
+test('escaping raises the level; stats count; state stays small up to level 10', () => {
+  let s = newPlayer(42);
+  let questions = 0;
+  for (let level = 1; level <= 10; level++) {
+    const before = s.stats.tried;
+    const r = escape(s);
+    s = r.s;
+    assert.deepEqual(r.events.slice(-2), [{ t: 'escaped', level }, { t: 'newMaze', reason: 'escaped' }]);
+    assert.equal(s.level, level + 1);
+    assert.equal(s.lives, LIVES);
+    questions += s.stats.tried - before;
+    // walk the whole maze to fill "seen"
+    const full = { ...s, seen: 'f'.repeat(Math.ceil(mazeOf(s).mask.length / 4)) };
+    assert.ok(JSON.stringify(full).length < 2048);
+    assert.deepEqual(JSON.parse(JSON.stringify(s)), s);
+  }
+  assert.deepEqual(s.stats, { tried: questions, right: questions, escaped: 10, lost: 0 });
+  const { state } = step(s, { dir: openDirs(mazeOf(s), s.cell)[0], right: false });
+  assert.equal(state.stats.tried, questions + 1);
+  assert.equal(state.stats.right, questions);
+});
+
+test('the view holds only walked cells, and a closed direction is refused', () => {
+  const s = newPlayer(8);
+  const v = view(s);
+  assert.deepEqual(Object.keys(v.cells), [String(s.cell)]);
+  assert.equal(v.exit, undefined);
+  assert.equal(v.open.length > 0, true);
+  const shut = ['U', 'R', 'D', 'L'].find((d) => !v.open.includes(d));
+  assert.throws(() => step(s, { dir: shut, right: true }), RangeError);
+});
