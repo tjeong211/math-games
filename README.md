@@ -8,6 +8,7 @@ The home page (`index.html`) lists the games:
 | --- | --- | --- |
 | Jeopardy | `jeopardy/` | https://tjeong211.github.io/math-games/jeopardy/ |
 | Tug of War | `tug/` | https://tjeong211.github.io/math-games/tug/ |
+| Math Maze | `maze/` | https://tjeong211.github.io/math-games/maze/ |
 | Escape Room | (coming soon) | |
 
 Teacher use only: the questions and answers are in this repository.
@@ -44,9 +45,16 @@ Claude will walk you through this.
 8. Optional, paid (Blaze) plan only: automatic cleanup (TTL) on the field `expireAt` for the collection groups `games`, `players` and `subs`. Without it, the teacher screen deletes your day-old games when you sign in.
 9. On a school iPad on school Wi-Fi, open `tug/test.html` to check the connection.
 
-### Math Maze: publish the rules again
+## Math Maze
 
-`firestore.rules` now also covers Math Maze (class rosters, records and maze games). Paste the whole file into the Firebase console (Firestore > Rules) and press **Publish** again, or the maze pages will be refused. A maze class can have at most 50 students.
+Each student escapes their own mazes by answering a question at each turn.
+
+1. **Publish the rules** (once, and again whenever `firestore.rules` changes): paste the whole file into the Firebase console (Firestore > Rules) and press **Publish**. Without this the maze pages are refused.
+2. **Add a class:** open `maze/`, sign in with Google, choose **Classes**, add a class and paste one `Name, ID` line per student (at most 50). The IDs are scrambled before saving and cannot be shown again.
+3. **Start a game:** choose **New game**, then a topic, class, time and goal. Press **Create game**, then **Start**.
+4. **Students** scan the QR code, pick their name and type their student ID. If someone is stuck (wrong ID too many times, or a second iPad), you can let them in from your screen.
+5. **End:** the game ends when time is up, or press **End game**. **Copy table** copies the results.
+6. **Records** shows each student's level, stars, badges and best grade across games. It is kept until you delete it; only your account can see it.
 
 Tests: `npm install`, then `npm test` (unit, Firestore rules and browser tests; needs Java for the Firebase emulators, Playwright and Python 3).
 

@@ -35,10 +35,10 @@ try {
   await atHome(page);
   await page.waitForFunction(() => document.querySelector('#heroPic img')?.naturalWidth > 0);
   assert.ok(await page.evaluate(() => document.documentElement.style.getPropertyValue('--blue')), 'theme applied');
-  assert.equal(await page.locator('.game').count(), 3);
-  assert.equal(await page.locator('a.game').count(), 2, 'Escape Room is not a link');
+  assert.equal(await page.locator('.game').count(), 4);
+  assert.equal(await page.locator('a.game').count(), 3, 'Escape Room is not a link');
   await shot(page, 'home-light');
-  step('home page: theme, sticker, two game links and one coming soon');
+  step('home page: theme, sticker, three game links and one coming soon');
 
   await page.click('a.game[href="jeopardy/"]');
   await page.waitForURL(HOME + 'jeopardy/');
@@ -57,6 +57,14 @@ try {
   await page.click('#hero a.home');
   await atHome(page);
   step('Tug card opens tug/, "← Games" returns home');
+
+  await page.click('a.game[href="maze/"]');
+  await page.waitForURL(HOME + 'maze/');
+  await page.waitForSelector('#signin:not([hidden])');
+  await page.click('#hero a.home');
+  await page.waitForURL(HOME + 'index.html');
+  assert.equal(await page.locator('h1').innerText(), "Mr. Jeong's Math Playground");
+  step('Math Maze card opens maze/, "← Games" returns home');
 
   await page.goto(HOME + 'tug/join.html?g=ABCD');
   await page.waitForSelector('#loading', { state: 'hidden' });
