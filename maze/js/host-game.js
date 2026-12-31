@@ -40,9 +40,17 @@ export function initGame({ db, auth, show, emu }) {
   const nameOf = (key) => game?.names.find((n) => n.key === key)?.name ?? '?';
 
   // ---------- Firebase use (free plan: 20,000 writes and 20,000 deletes a day) ----------
-  // Counted in memory for the open game, since this page opened it: the teacher screen's own writes and
-  // deletes, plus the student writes it sees arrive (joins, ID checks, answers). Shown on the end screen.
-  let cost = { writes: 0, deletes: 0 };
+  // Counted for the open game: the teacher screen's own writes and deletes, plus the student writes it
+  // sees arrive (joins, ID checks, answers). Kept in this browser (COST + code) so a reload keeps counting.
+  // Shown on the end screen.
+  const COST = 'mazeCost:';
+  let cost = { writes: 0, deletes: 0 }, costTimer = null;
+  const saveCost = () => { if (code) try { localStorage.setItem(COST + code, JSON.stringify(cost)) } catch {} };
+  const loadCost = (c) => {
+    try { const v = JSON.parse(localStorage.getItem(COST + c)); if (v && v.writes >= 0 && v.deletes >= 0) return v } catch {}
+    return { writes: 0, deletes: 0 };
+  };
+  addEventListener('pagehide', saveCost);
   const batchOf = () => {
     const b = writeBatch(db);
     let w = 0, d = 0;
@@ -156,7 +164,9 @@ export function initGame({ db, auth, show, emu }) {
     const g = (await getDoc(mazeRef(c))).data();
     roster = (await getDoc(doc(db, 'rosters', g.classId))).data()?.students ?? [];
     code = c;
-    cost = { writes: 0, deletes: 0 };
+    cost = loadCost(c);
+    clearInterval(costTimer);
+    costTimer = setInterval(saveCost, 5000);
     outOfQuota = false;
     game = g;
     finishing = false;
@@ -598,6 +608,8 @@ export function initGame({ db, auth, show, emu }) {
     }
     fin = null;
     const used = { ...cost };
+    clearInterval(costTimer);
+    try { localStorage.removeItem(COST + f.code) } catch {}
     console.info(`Math Maze game ${f.code}: about ${used.writes} Firebase writes and ${used.deletes} deletes (free plan: 20,000 of each a day).`);
     closeGame();
     if (!f.started) { location.hash = 'setup'; return }
