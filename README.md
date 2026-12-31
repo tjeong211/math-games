@@ -44,6 +44,10 @@ Claude will walk you through this.
 8. Optional, paid (Blaze) plan only: automatic cleanup (TTL) on the field `expireAt` for the collection groups `games`, `players` and `subs`. Without it, the teacher screen deletes your day-old games when you sign in.
 9. On a school iPad on school Wi-Fi, open `tug/test.html` to check the connection.
 
+### Math Maze: publish the rules again
+
+`firestore.rules` now also covers Math Maze (class rosters, records and maze games). Paste the whole file into the Firebase console (Firestore > Rules) and press **Publish** again, or the maze pages will be refused. A maze class can have at most 50 students.
+
 Tests: `npm install`, then `npm test` (unit, Firestore rules and browser tests; needs Java for the Firebase emulators, Playwright and Python 3).
 
 After changing the shared look files (`js/`, `css/`), run `node tests/jeopardy-same.mjs before` on `main`, then `node tests/jeopardy-same.mjs` on your branch.

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Tug of War. "Teacher" = signed in with Google (they host games). "Student" = anonymous.
+// Tug of War and Math Maze. "Teacher" = signed in with Google (they host games). "Student" = anonymous.
 // Tests: npm run test:rules
 // Deleting a game does not delete its subcollections: the teacher screen deletes subs and players first, then the game.
 // It does this for day-old games at sign-in. TTL on expireAt is optional (README; paid plan only).
@@ -55,6 +55,75 @@ service cloud.firestore {
         allow update: if isHost(code)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])
           && request.resource.data.seen == true;
+      }
+    }
+
+    // Math Maze. Rosters and records stay across games and are the teacher's only.
+    match /rosters/{classId} {
+      allow read, write: if isTeacher();
+    }
+    match /records/{studentKey} {
+      allow read, write: if isTeacher();
+    }
+
+    function mazeData(code) { return get(/databases/$(database)/documents/mazes/$(code)).data; }
+    function isMazeHost(code) { return isTeacher() && mazeData(code).host == request.auth.uid; }
+    // Rules cannot loop over a list, so game.names is checked entry by entry: at most 50 students per class.
+    // Kept this bare for the limit of 1000 expressions per request. Past the end of the list, n[i] is an
+    // error, which || ignores when another entry matches and which refuses the write when none does.
+    function keyIn10(n, k, i) {
+      return n[i].key == k || n[i + 1].key == k || n[i + 2].key == k || n[i + 3].key == k || n[i + 4].key == k
+        || n[i + 5].key == k || n[i + 6].key == k || n[i + 7].key == k || n[i + 8].key == k || n[i + 9].key == k;
+    }
+    function onRoster(names, key) {
+      return keyIn10(names, key, 0) || keyIn10(names, key, 10) || keyIn10(names, key, 20)
+        || keyIn10(names, key, 30) || keyIn10(names, key, 40);
+    }
+    // What every student write in a maze carries: exactly these fields, server time, the game's expiry.
+    function mazeWrite(code, fields) {
+      return signedIn()
+        && request.resource.data.keys().hasAll(fields) && request.resource.data.keys().hasOnly(fields)
+        && request.resource.data.at == request.time
+        && request.resource.data.expireAt is timestamp
+        && request.resource.data.expireAt == mazeData(code).expireAt;
+    }
+
+    match /mazes/{code} {
+      allow get: if signedIn();
+      allow list: if isTeacher() && resource.data.host == request.auth.uid;
+      allow create: if isTeacher() && code.matches('^[A-HJ-NP-Z]{4}$') && request.resource.data.host == request.auth.uid
+        && request.resource.data.expireAt is timestamp;
+      allow update: if isTeacher() && resource.data.host == request.auth.uid && request.resource.data.host == resource.data.host;
+      allow delete: if isTeacher() && resource.data.host == request.auth.uid;
+
+      // A student only says which name they are. The host adds ok, nick, state and q.
+      match /players/{uid} {
+        allow read: if signedIn();
+        allow create: if mazeWrite(code, ['key', 'at', 'expireAt']) && request.auth.uid == uid
+          && mazeData(code).status in ['lobby', 'playing']
+          && onRoster(mazeData(code).names, request.resource.data.key);
+        allow update, delete: if isMazeHost(code);
+      }
+
+      // The student ID hash, for the host to check. Nobody else can read it.
+      match /auth/{uid} {
+        allow read, delete: if isMazeHost(code);
+        allow create: if mazeWrite(code, ['key', 'hash', 'at', 'expireAt']) && request.auth.uid == uid
+          && mazeData(code).status in ['lobby', 'playing']
+          && onRoster(mazeData(code).names, request.resource.data.key)
+          && request.resource.data.hash is string && request.resource.data.hash.size() <= 64;
+      }
+
+      match /subs/{id} {
+        allow read, delete: if isMazeHost(code);
+        allow create: if mazeWrite(code, ['uid', 'key', 'qn', 'dir', 'text', 'at', 'expireAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.qn is int
+          && request.resource.data.dir in ['U', 'R', 'D', 'L']
+          && request.resource.data.text is string && request.resource.data.text.size() <= 40
+          && mazeData(code).status == 'playing'
+          && get(/databases/$(database)/documents/mazes/$(code)/players/$(request.auth.uid)).data.ok == true
+          && get(/databases/$(database)/documents/mazes/$(code)/players/$(request.auth.uid)).data.key == request.resource.data.key;
       }
     }
 
