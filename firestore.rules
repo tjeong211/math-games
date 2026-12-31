@@ -97,8 +97,10 @@ service cloud.firestore {
       allow delete: if isTeacher() && resource.data.host == request.auth.uid;
 
       // A student only says which name they are. The host adds ok, nick, state and q.
+      // Read: a student only their own doc (the names of the others stay off their device); the host all.
       match /players/{uid} {
-        allow read: if signedIn();
+        allow get: if signedIn() && (request.auth.uid == uid || isMazeHost(code));
+        allow list: if isMazeHost(code);
         allow create: if mazeWrite(code, ['key', 'at', 'expireAt']) && request.auth.uid == uid
           && mazeData(code).status in ['lobby', 'playing']
           && onRoster(mazeData(code).names, request.resource.data.key);
@@ -111,7 +113,7 @@ service cloud.firestore {
         allow create: if mazeWrite(code, ['key', 'hash', 'at', 'expireAt']) && request.auth.uid == uid
           && mazeData(code).status in ['lobby', 'playing']
           && onRoster(mazeData(code).names, request.resource.data.key)
-          && request.resource.data.hash is string && request.resource.data.hash.size() <= 64;
+          && request.resource.data.hash is string && request.resource.data.hash.matches('^[0-9a-f]{64}$');
       }
 
       match /subs/{id} {

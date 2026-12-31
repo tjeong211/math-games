@@ -1,5 +1,6 @@
 // Firestore rules for Math Maze. Run with: npm run test:rules (starts the emulator).
 import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { doc, collection, query, where, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
@@ -122,16 +123,36 @@ test('student cannot set ok or state; only the host updates or deletes players',
   await assertFails(updateDoc(doc(teacher('T2'), 'mazes/ABCD/players/S2'), { ok: true }));
   const h = teacher(T);
   await assertSucceeds(updateDoc(doc(h, 'mazes/ABCD/players/S2'), { ok: true, nick: 'Otter', state: { lives: 3 }, q: { qn: 0, text: '1+1', pic: null } }));
-  await assertSucceeds(getDoc(doc(student('S9'), 'mazes/ABCD/players/S2')));
-  await assertSucceeds(getDocs(collection(student('S9'), 'mazes/ABCD/players')));
-  await assertFails(getDocs(collection(nobody(), 'mazes/ABCD/players')));
+  await assertSucceeds(getDoc(doc(h, 'mazes/ABCD/players/S2')));
+  await assertSucceeds(getDocs(collection(h, 'mazes/ABCD/players')));
   await assertSucceeds(deleteDoc(doc(h, 'mazes/ABCD/players/S2')));
+});
+
+test('a student reads only their own player doc; only the host reads the others or lists them', async () => {
+  await setUp();
+  await assertSucceeds(getDoc(doc(student('S1'), 'mazes/ABCD/players/S1')));
+  await assertSucceeds(getDoc(doc(student('S2'), 'mazes/ABCD/players/S2')));
+  await assertSucceeds(getDoc(doc(student('S9'), 'mazes/ABCD/players/S9')), 'own doc that does not exist yet');
+  await assertFails(getDoc(doc(student('S1'), 'mazes/ABCD/players/S2')));
+  await assertFails(getDoc(doc(student('S9'), 'mazes/ABCD/players/S1')));
+  for (const db of others()) await assertFails(getDocs(collection(db, 'mazes/ABCD/players')));
+  await assertFails(getDocs(collection(student('S1'), 'mazes/ABCD/players')));
+  await assertFails(getDoc(doc(teacher('T2'), 'mazes/ABCD/players/S1')));
+  await assertFails(getDoc(doc(nobody(), 'mazes/ABCD/players/S1')));
+  const h = teacher(T);
+  await assertSucceeds(getDoc(doc(h, 'mazes/ABCD/players/S1')));
+  assert.equal((await getDocs(collection(h, 'mazes/ABCD/players'))).size, 2);
 });
 
 test('student creates own auth doc; only the host reads or deletes it', async () => {
   await setUp({ status: 'lobby' });
   await assertFails(prove('S1', auth({ hash: 5 })));
   await assertFails(prove('S1', auth({ hash: 'a'.repeat(65) })));
+  for (const hash of ['a'.repeat(63), 'A'.repeat(64), 'g'.repeat(64), ' '.repeat(64), '', 'a'.repeat(63) + '\n', '0123456789abcdef'.repeat(3)]) {
+    await assertFails(prove('S1', auth({ hash })), `hash ${JSON.stringify(hash)}`);
+  }
+  await assertSucceeds(prove('S9', auth({ hash: '0123456789abcdef'.repeat(4) })));
+  await env.withSecurityRulesDisabled((c) => deleteDoc(doc(c.firestore(), 'mazes/ABCD/auth/S9')));
   await assertFails(prove('S1', auth({ id: '000123' }))); // the plain ID is never sent
   await assertFails(prove('S1', auth({ key: 'nope' })));
   await assertFails(prove('S1', without(auth(), 'hash')));

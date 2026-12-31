@@ -457,8 +457,11 @@ async function playGame(page, t, shot) {
   await page.click('#bEnd');
   await page.waitForSelector('#end:not([hidden])');
   await until('game deleted', async () => !(await getDoc(gref)).exists());
-  // auth and subs cannot be read once the game doc is gone (the rules need it); players can.
-  assert.equal((await getDocs(collection(t.db, 'mazes', code, 'players'))).size, 0, 'players deleted');
+  // Nothing under the game can be read by the rules once the game doc is gone: ask the emulator directly.
+  for (const name of ['players', 'auth', 'subs']) {
+    const res = await fetch(`http://127.0.0.1:8080/v1/projects/demo-tug/databases/(default)/documents/mazes/${code}/${name}`, { headers: { Authorization: 'Bearer owner' } });
+    assert.deepEqual(await res.json(), {}, `${name} deleted`);
+  }
   const rec = async (key) => (await getDoc(doc(t.db, 'records', key))).data();
   for (const [key, fp] of Object.entries(finalP)) {
     const r = await rec(key);
