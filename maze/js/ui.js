@@ -1,0 +1,36 @@
+// Small page helpers shared by the Math Maze teacher screens.
+export const $ = (id) => document.getElementById(id);
+
+// Text children only become text nodes, so names are never read as HTML.
+export function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter((k) => k !== null && k !== false));
+  return node;
+}
+
+export function msg(text) {
+  $('msg').textContent = text;
+  $('msg').hidden = !text;
+}
+
+export const report = (e) => { console.warn(e); msg(`Something went wrong: ${e.code || e.message}. Check the internet connection.`) };
+
+// Tap twice, so a stray tap does not delete anything. Returns a function that disarms it.
+export function twoTap(button, again, action) {
+  let armed = null, label = '';
+  const disarm = () => {
+    if (!armed) return;
+    clearTimeout(armed);
+    armed = null;
+    button.textContent = label;
+    button.classList.remove('armed');
+  };
+  button.onclick = () => {
+    if (armed) { disarm(); return Promise.resolve(action()).catch(report) }
+    label = button.textContent;
+    button.textContent = again;
+    button.classList.add('armed');
+    armed = setTimeout(disarm, 4000);
+  };
+  return disarm;
+}

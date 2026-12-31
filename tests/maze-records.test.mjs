@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoster, hashId, studentKey, gradeFor, mergeGame, summary } from '../maze/js/records.js';
+import { parseRoster, hashId, studentKey, gradeFor, mergeGame, summary, mergeRoster, recordsTable, tableText } from '../maze/js/records.js';
 
 test('a messy roster paste gives the students and one clear error per bad line', () => {
   const text = [
@@ -112,4 +112,63 @@ test('the summary gives level, stars, badge and best grade per topic', () => {
     u3b: { level: 5, stars: 2, badge: true, bestGrade: 75 },
   });
   assert.deepEqual(summary({ key: 'x', name: 'Panda' }), {});
+});
+
+const keys = () => { let n = 0; return () => `k${n++}` };
+
+test('mergeRoster adds new students, keeps keys, renames by ID and changes an ID by name', () => {
+  const old = [{ key: 'a', name: 'Panda', hash: 'h1' }, { key: 'b', name: 'Koala', hash: 'h2' }];
+  const out = mergeRoster(old, [
+    { name: 'panda', hash: 'h9' }, // same name, new ID
+    { name: 'Koala Bear', hash: 'h2' }, // same ID, new name
+    { name: 'Otter', hash: 'h3' },
+  ], keys());
+  assert.deepEqual(out.errors, []);
+  assert.deepEqual(out.students, [
+    { key: 'a', name: 'panda', hash: 'h9' },
+    { key: 'b', name: 'Koala Bear', hash: 'h2' },
+    { key: 'k0', name: 'Otter', hash: 'h3' },
+  ]);
+  assert.equal(out.added, 1);
+  assert.equal(out.updated, 2);
+  assert.equal(old[0].name, 'Panda', 'the input is not changed');
+  const again = mergeRoster(out.students, [{ name: 'Otter', hash: 'h3' }]);
+  assert.deepEqual([again.added, again.updated], [0, 0]);
+});
+
+test('mergeRoster refuses a line that fits two students, and more than 50 students', () => {
+  const old = [{ key: 'a', name: 'Panda', hash: 'h1' }, { key: 'b', name: 'Koala', hash: 'h2' }];
+  const clash = mergeRoster(old, [{ name: 'Panda', hash: 'h2' }]);
+  assert.deepEqual(clash.errors, ['Panda: that ID belongs to Koala.']);
+  // A reused ID never moves a record: Panda keeps her key in either line order.
+  const lines = [{ name: 'Lynx', hash: 'h1' }, { name: 'Panda', hash: 'h7' }];
+  for (const pasted of [lines, [...lines].reverse()]) {
+    const out = mergeRoster(old, pasted, keys());
+    assert.deepEqual(out.errors, []);
+    assert.deepEqual(out.students.map((s) => [s.key, s.name, s.hash]), [['a', 'Panda', 'h7'], ['b', 'Koala', 'h2'], ['k0', 'Lynx', 'h1']]);
+  }
+  const many = (n) => Array.from({ length: n }, (_, i) => ({ name: `S${i}`, hash: `x${i}` }));
+  assert.deepEqual(mergeRoster(old, many(48)).errors, []);
+  assert.deepEqual(mergeRoster(old, many(49)).errors, ['A class can have at most 50 students. This would make 51.']);
+});
+
+test('recordsTable lists roster students and leftover records by name, with played topics only', () => {
+  const topics = [{ id: 'u1a', unit: 1, name: 'Grids' }, { id: 'u1b', unit: 1, name: 'Triangles' }, { id: 'u2a', unit: 2, name: 'Ratios' }];
+  const game = (topicId, over) => ({ topicId, date: '2027-01-05', right: 10, tried: 12, escaped: 1, stars: 3, level: 2, goal: 20, best: { 1: 3 }, ...over });
+  const panda = mergeGame(mergeGame({ key: 'a', name: 'Old Name' }, game('u2a')), game('u1a', { level: 6, best: { 5: 2 } }));
+  const gone = mergeGame({ key: 'z', name: 'Zebra' }, game('u1a'));
+  const table = recordsTable([{ key: 'b', name: 'Koala' }, { key: 'a', name: 'Panda' }], [panda, gone], topics);
+  assert.deepEqual(table.topics.map((t) => t.id), ['u1a', 'u2a']);
+  assert.deepEqual(table.rows.map((r) => [r.name, r.onRoster]), [['Koala', true], ['Panda', true], ['Zebra', false]]);
+  assert.deepEqual(table.rows[1].cells.u1a, { level: 6, stars: 2, badge: true, bestGrade: 50 });
+  assert.equal(table.rows[0].cells.u1a, undefined);
+  const lines = tableText(table).split('\n').map((l) => l.split('\t'));
+  assert.deepEqual(lines[0].slice(0, 5), ['Name', 'Unit 1 · Grids: Level', 'Unit 1 · Grids: Stars', 'Unit 1 · Grids: Badge', 'Unit 1 · Grids: Best grade']);
+  assert.deepEqual(lines[1], ['Koala', '', '', '', '', '', '', '', '']);
+  assert.deepEqual(lines[2], ['Panda', '6', '2', 'Yes', '50', '2', '3', 'No', '50']);
+  assert.equal(lines.length, 4);
+});
+
+test('tableText keeps a name from becoming a spreadsheet formula', () => {
+  assert.equal(tableText({ topics: [], rows: [{ name: '=1+1\tx', cells: {} }] }), "Name\n'=1+1 x");
 });

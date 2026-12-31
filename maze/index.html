@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Math Maze</title>
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/pic.css">
+<link rel="stylesheet" href="../tug/css/tug.css">
+<link rel="stylesheet" href="css/maze.css">
+</head>
+<body>
+<!-- Teacher screen: rosters, records and (soon) the game. Never link it from the student Class Hub. -->
+<header class="hero" id="hero"><div class="in"><div class="txt"><a class="btn home" href="../index.html">← Games</a><h1>Math Maze</h1><p>Answer at every turn. Find the way out.</p></div><div class="pic" id="heroPic"></div></div></header>
+<header class="top" id="top" hidden>
+  <div class="ttl"><div class="pic" id="topPic"></div><div><h1 id="topTitle"></h1><p id="topSub">Math Maze</p></div></div>
+  <a class="btn" href="#home">← Maze home</a>
+</header>
+<p class="msg" id="msg" role="status" hidden></p>
+
+<section class="screen" id="signin" hidden>
+  <p class="lead">Sign in with your Google account to manage classes and records.</p>
+  <button class="go" id="bSignIn" type="button">Sign in with Google</button>
+</section>
+
+<section class="screen" id="home" hidden>
+  <nav class="cards" aria-label="Math Maze">
+    <a class="card main" id="bNew" href="#setup">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20 6H6v36h36V6H28M6 18h12v12h12M30 6v12h12M18 42V30M30 30v12"/></svg>
+      <b>New game</b><small>Coming next</small></a>
+    <a class="card" id="bClasses" href="#classes">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="18" cy="16" r="7"/><path d="M5 40c0-8 5-13 13-13s13 5 13 13M31 10a7 7 0 0 1 0 13M35 28c5 2 8 6 8 12"/></svg>
+      <b>Classes</b><small>Rosters and student IDs</small></a>
+    <a class="card" id="bRecords" href="#records">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="m24 6 5.3 11 12 1.6-8.8 8.4 2.2 12L24 33.2 13.3 39l2.2-12-8.8-8.4 12-1.6z"/></svg>
+      <b>Records</b><small>Levels, stars, badges and grades</small></a>
+  </nav>
+</section>
+
+<section class="screen wide" id="setup" hidden>
+  <div class="panel"><h2>Coming next</h2><p>Starting a maze game is not ready yet. You can already add your classes, so they are ready for the first game.</p></div>
+</section>
+
+<section class="screen wide" id="classes" hidden>
+  <form class="panel addclass" id="newClass">
+    <label for="newName">New class</label>
+    <div class="line"><input id="newName" maxlength="40" placeholder="Period 1" autocomplete="off"><button class="btn primary" id="bNewClass">Add class</button></div>
+  </form>
+  <div class="classlist" id="classList"></div>
+</section>
+
+<section class="screen wide" id="klass" hidden>
+  <div class="bar">
+    <a class="btn" href="#classes">← All classes</a>
+    <form class="line grow" id="renameForm"><input id="cName" class="title" maxlength="40" aria-label="Class name" autocomplete="off"><button class="btn" id="bRename">Rename</button></form>
+    <button class="btn warn" id="bDelClass" type="button">Delete class</button>
+  </div>
+  <ul class="errors" id="errors" role="alert" hidden></ul>
+  <p class="note" id="note" role="status" hidden></p>
+  <div class="split">
+    <div class="panel">
+      <h2>Students <span class="n" id="count"></span></h2>
+      <div class="scroll"><table class="list"><tbody id="roster"></tbody></table></div>
+    </div>
+    <div>
+      <form class="panel" id="pasteForm">
+        <h2>Paste a list</h2>
+        <p class="hint">One student per line: <b>Name, ID</b>, or two columns copied from a spreadsheet. A name already here gets the new ID. IDs are scrambled before saving and cannot be shown again.</p>
+        <textarea id="paste" rows="7" placeholder="Panda, 000123&#10;Koala, 000124" autocomplete="off" spellcheck="false" aria-label="Student list"></textarea>
+        <button class="btn primary" id="bPaste">Save list</button>
+      </form>
+      <form class="panel" id="addForm">
+        <h2>Add one student</h2>
+        <div class="line"><input id="addName" maxlength="24" placeholder="Name" aria-label="Name" autocomplete="off"><input id="addId" class="idbox" maxlength="12" placeholder="Student ID" aria-label="Student ID" autocomplete="off" spellcheck="false"><button class="btn" id="bAdd">Add</button></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="screen wide" id="records" hidden>
+  <div class="bar">
+    <label class="line">Class <select id="recClass"></select></label>
+    <span class="grow note" id="copyNote" role="status"></span>
+    <button class="btn primary" id="bCopy" type="button">Copy table</button>
+  </div>
+  <p class="panel" id="recEmpty" hidden></p>
+  <div class="sheet" id="sheet"><table class="rec" id="recTable"><thead></thead><tbody></tbody></table></div>
+  <p class="hint" id="recHint">Each box: level reached, stars, best grade. Tap a name for the game history.</p>
+  <textarea id="copyBox" rows="6" readonly hidden aria-label="Table to copy"></textarea>
+</section>
+
+<dialog id="history" aria-labelledby="histName">
+  <div class="bar"><h2 id="histName" class="grow"></h2><button class="btn" id="bClose" type="button">Close</button></div>
+  <div class="sheet"><table class="rec hist"><thead><tr><th>Date</th><th>Topic</th><th>Right / Tried</th><th>Escapes</th><th>Stars</th><th>Level</th><th>Grade</th></tr></thead><tbody id="histBody"></tbody></table></div>
+  <div class="bar end"><button class="btn warn" id="bDelRec" type="button">Delete this student’s records</button></div>
+</dialog>
+
+<script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>
+<script src="../js/theme.js"></script>
+<script type="module" src="js/host.js"></script>
+</body>
+</html>

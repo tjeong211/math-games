@@ -76,3 +76,68 @@ export function summary(record) {
     bestGrade: Math.max(0, ...(record.history ?? []).filter((h) => h.topicId === id).map((h) => h.grade)),
   }]));
 }
+
+export const MAX_CLASS = 50; // the Firestore rules check this many names per game
+
+// Put pasted students ({ name, hash }) into a class's students ({ key, name, hash }). The same
+// name means a new ID; else the same ID means a new name; either way the key (and so the record)
+// stays. Returns { students, added, updated, errors }. Nothing should be saved when there are errors.
+export function mergeRoster(students, pasted, newKey = studentKey) {
+  const out = students.map((s) => ({ ...s }));
+  const lower = (s) => s.name.toLowerCase();
+  // All names first, so the order of the lines never decides whose record a student gets.
+  const match = pasted.map((p) => out.find((s) => lower(s) === lower(p)));
+  const claimed = new Set(match.filter(Boolean));
+  pasted.forEach((p, i) => {
+    if (match[i]) return;
+    match[i] = out.find((s) => s.hash === p.hash && !claimed.has(s));
+    if (match[i]) claimed.add(match[i]);
+  });
+  let added = 0, updated = 0;
+  const touched = pasted.map(({ name, hash }, i) => {
+    let s = match[i];
+    if (!s) {
+      s = { key: newKey(), name, hash };
+      out.push(s);
+      added++;
+    } else if (s.name !== name || s.hash !== hash) {
+      Object.assign(s, { name, hash });
+      updated++;
+    }
+    return s;
+  });
+  const errors = [];
+  for (const s of touched) {
+    const other = out.find((o) => o !== s && o.hash === s.hash);
+    if (other) errors.push(`${s.name}: that ID belongs to ${other.name}.`);
+  }
+  if (out.length > MAX_CLASS) errors.push(`A class can have at most ${MAX_CLASS} students. This would make ${out.length}.`);
+  return { students: out, added, updated, errors };
+}
+
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+
+// The Records table of one class: every roster student, plus records of students no longer on the
+// roster. topics: the maze topics in order; only the ones somebody has played are kept.
+export function recordsTable(students, records, topics) {
+  const left = new Map(records.map((r) => [r.key, r]));
+  const row = (key, name, onRoster) => {
+    const record = left.get(key);
+    left.delete(key);
+    return { key, name, onRoster, record, cells: record ? summary(record) : {} };
+  };
+  const rows = students.map((s) => row(s.key, s.name, true));
+  for (const r of [...left.values()]) rows.push(row(r.key, r.name ?? '(no name)', false));
+  return { topics: topics.filter((t) => rows.some((r) => r.cells[t.id])), rows: rows.sort(byName) };
+}
+
+// Tab-separated, with a header row, ready to paste into a spreadsheet.
+export function tableText({ topics, rows }) {
+  const clean = (v) => String(v).replace(/[\t\r\n]+/g, ' ').replace(/^(?=[=+\-@])/, "'");
+  const head = ['Name', ...topics.flatMap((t) => ['Level', 'Stars', 'Badge', 'Best grade'].map((c) => `Unit ${t.unit} · ${t.name}: ${c}`))];
+  const lines = rows.map((r) => [r.name, ...topics.flatMap(({ id }) => {
+    const c = r.cells[id];
+    return c ? [c.level, c.stars, c.badge ? 'Yes' : 'No', c.bestGrade] : ['', '', '', ''];
+  })]);
+  return [head, ...lines].map((l) => l.map(clean).join('\t')).join('\n');
+}
