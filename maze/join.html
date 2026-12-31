@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<title>Math Maze</title>
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/pic.css">
+<link rel="stylesheet" href="../tug/css/tug.css">
+<link rel="stylesheet" href="css/join.css">
+</head>
+<body data-screen="loading">
+<!-- Student screen. It never loads the answers, the question makers or the maze engine: it draws what the teacher screen writes. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-heart" viewBox="0 0 24 22"><path d="M12 20.6C5.4 15.4 1.6 12 1.6 7.3 1.6 4.1 4.1 1.6 7.2 1.6c2 0 3.7 1 4.8 2.7 1.1-1.7 2.8-2.7 4.8-2.7 3.1 0 5.6 2.5 5.6 5.7 0 4.7-3.8 8.1-10.4 13.3z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.5 7.1.9-5.2 4.9 1.3 7.1L12 17.8l-6.3 3.4 1.3-7.1-5.2-4.9 7.1-.9z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 4.5l7 7.2h-4.6v7.8H9.6v-7.8H5z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l4.8 4.8L19.5 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="top" id="top">
+  <div class="ttl"><div class="pic" id="topPic"></div><h1>Math Maze</h1></div>
+  <p class="me" id="me" hidden></p>
+</header>
+
+<main>
+<p class="screen note" id="loading">Loading…</p>
+<div class="screen" id="note" hidden><div class="card center"><p class="big" id="noteMsg" role="status"></p></div></div>
+
+<section class="screen" id="names" hidden>
+  <div class="card">
+    <h2>Who are you?</h2>
+    <p class="sub">Tap your name.</p>
+    <div class="namelist" id="nameList"></div>
+  </div>
+</section>
+
+<section class="screen" id="idbox" hidden>
+  <form class="card" id="fId" autocomplete="off">
+    <h2>Hi, <span id="idName"></span>!</h2>
+    <label for="sid">Type your student ID</label>
+    <input id="sid" type="text" inputmode="numeric" maxlength="12" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Student ID">
+    <p class="fb" id="idFb" role="alert"></p>
+    <button class="go" id="bId" type="submit">Join</button>
+    <button class="linkbtn" id="bNotMe" type="button">Not you? Pick your name again</button>
+  </form>
+</section>
+
+<section class="screen" id="wait" hidden>
+  <div class="card center">
+    <h2 id="waitTitle"></h2>
+    <p class="big" id="waitMsg"></p>
+    <button class="linkbtn" id="bWaitBack" type="button" hidden>Pick your name again</button>
+  </div>
+</section>
+
+<section class="screen" id="lobby" hidden>
+  <div class="card center lobbycard">
+    <h2>You’re in, <span id="lobName"></span>!</h2>
+    <p class="big">Waiting for your teacher to start…</p>
+    <div class="preview" id="lobMaze"></div>
+    <p class="sub">Answer at every turn to find the flag.</p>
+  </div>
+</section>
+
+<section class="play" id="play" hidden>
+  <div class="hud" id="hud">
+    <p class="lv"><b id="hLv">Lv 1</b><span id="hShape"></span></p>
+    <p class="hearts" id="hHearts" aria-label="3 of 3 hearts">
+      <svg><use href="#i-heart"/></svg><svg><use href="#i-heart"/></svg><svg><use href="#i-heart"/></svg>
+    </p>
+    <p class="stat stars" title="Stars this game"><svg><use href="#i-star"/></svg><b id="hStars">0</b><span class="sr"> stars</span></p>
+    <p class="stat right" title="Right answers"><svg><use href="#i-check"/></svg><b id="hRight">0</b><span class="lbl"> right</span></p>
+    <p class="tclock" id="hClock" hidden></p>
+  </div>
+
+  <div class="board" id="board">
+    <svg class="mz" id="mz" role="img" aria-label="Your maze"><g id="mzBoard"></g><g id="mzTok"></g></svg>
+    <p class="toast" id="toast" role="status" hidden></p>
+  </div>
+
+  <form class="ask" id="ask" autocomplete="off">
+    <p class="qhead" id="qHead">Pick a way, then answer</p>
+    <div class="q"><p class="qtext" id="qText"></p><div class="fig" id="qPic"></div></div>
+    <div class="ctrl">
+      <label class="sr" for="ans">Your answer</label>
+      <input id="ans" type="text" inputmode="decimal" maxlength="40" placeholder="Answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <div class="keys" role="group" aria-label="Extra keys">
+        <button type="button" data-k="/" aria-label="Fraction bar">/</button>
+        <button type="button" data-k=":" aria-label="Colon">:</button>
+        <button type="button" data-k=" R " aria-label="Remainder">R</button>
+        <button type="button" data-k=" " class="wide" aria-label="Space"><span class="spc"></span></button>
+      </div>
+      <button class="go" id="bGo" type="submit" disabled>Go</button>
+      <div class="pad" id="pad" role="group" aria-label="Pick a way">
+        <button type="button" data-d="U" aria-label="Up" aria-pressed="false"><svg><use href="#i-arrow"/></svg></button>
+        <button type="button" data-d="L" aria-label="Left" aria-pressed="false"><svg><use href="#i-arrow"/></svg></button>
+        <span class="hub" aria-hidden="true"></span>
+        <button type="button" data-d="R" aria-label="Right" aria-pressed="false"><svg><use href="#i-arrow"/></svg></button>
+        <button type="button" data-d="D" aria-label="Down" aria-pressed="false"><svg><use href="#i-arrow"/></svg></button>
+      </div>
+    </div>
+    <p class="fb" id="fb" role="status"></p>
+  </form>
+</section>
+
+<section class="screen" id="end" hidden>
+  <div class="card center endcard">
+    <div class="trophy" aria-hidden="true"><svg><use href="#i-star"/></svg></div>
+    <h2 id="endTitle">Great work!</h2>
+    <p class="big">Your teacher has your score.</p>
+    <div class="facts" id="endFacts"></div>
+    <p class="endbadge" id="endBadge" hidden>Topic badge earned!</p>
+  </div>
+</section>
+</main>
+
+<div class="pop" id="pop" hidden>
+  <div class="popcard" id="popCard" role="dialog" aria-modal="true" aria-labelledby="popTitle">
+    <div class="popstars" id="popStars"></div>
+    <h2 id="popTitle"></h2>
+    <p id="popMsg"></p>
+    <button class="go" id="bPop" type="button">Next maze</button>
+  </div>
+</div>
+
+<script src="https://tjeong211.github.io/class-hub/themes/themes.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/pic.js"></script>
+<script type="module" src="js/join.js"></script>
+</body>
+</html>
