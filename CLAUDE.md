@@ -16,19 +16,17 @@ Review games Mr. Jeong runs in his 6th grade math classes. Reply to him in **Kor
 - New unit: a `UNITS` card + one `GAMES` entry per level, each with a new unique `key`.
 - Pictures are in `data/pictures.js`: `PICS[game id]["category.question"]`, counted from 0, or `"F"`. A picture must not give the answer away; check shape areas with code.
 
-## Tug of War (`tug/`)
-- The teacher opens `tug/index.html`; students join on `tug/join.html`.
-- `tug/join.html` must never load `data/games.js`, `tug/js/gen/`, `tug/js/answers.js` or `tug/js/game.js`.
-- Question makers are in `tug/js/gen/`; every type must pass `tests/gen-harness.mjs`.
-- Students type a nickname or full name, up to 12 characters. Names are deleted when the game is finished or a day old. The free plan has no automatic cleanup, so the teacher screen does it at sign-in.
+## Game folders
+Each game's own rules are in its folder. Read that file before changing the game or its part of `firestore.rules`:
+- Tug of War: `tug/CLAUDE.md`
+- Math Maze: `maze/CLAUDE.md`
 
-## Math Maze (`maze/`)
-- The teacher opens `maze/index.html`; students join on `maze/join.html`.
-- Files in `maze/js/`: `host*.js`, `classes.js`, `records-view.js` (teacher), `engine.js` (maze rules), `referee.js` (checks submissions), `topics.js`, `records.js`, `join.js` (student), `draw.js` (shared).
-- `maze/join.html` must never load `engine.js`, `topics.js`, `records.js`, `referee.js`, `tug/js/gen/`, `tug/js/answers.js`, `tug/js/game.js` or `data/games.js`.
-- Student IDs are stored only as salted SHA-256 hashes: in `rosters/` and, during a game, in the join request.
-- Unlike Tug of War, class rosters (`rosters/`) and records (`records/`) are kept until the teacher deletes them (his choice, 2026-12-31), and only he can read them. Game, player, auth and sub docs are deleted when the game is finished or a day old.
-- Free plan budget: about 2 writes and 1 delete per answer, so about 3 games a day. Do not add writes per answer without checking README "How many games a day?".
-- At most 50 students per class (`MAX_CLASS` in `records.js` and `firestore.rules`).
+Student pages (`join.html`) must never load the question files, question makers or answer checkers. The exact lists are in those files.
+
+## Saving usage
+- For code, use the `ponytail` skill if it is available: the smallest change that fully works.
+- Read only the files the task needs. Search first, and read long files in parts.
+- Do small changes directly. For a big one, plan it, give the building to the `builder` agent and repetitive work to `helper`, then check the result yourself before showing him.
+- The hard parts stay with you: plans, security rules, saved-data changes, math answers, final check.
 
 First-time Firebase setup is in README.md.
