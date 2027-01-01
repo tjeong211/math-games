@@ -341,7 +341,7 @@ function drawStatic(p) {
   drawnMe = p;
   if (dir && !p.view.open?.includes(dir)) dir = null;
   drawBoard(p.view, { pick: dir });
-  hud(p.state?.level ?? p.view.level, p.view.shape, p.state?.lives ?? p.view.lives, p.state?.stats);
+  hud(p.state?.level ?? p.view.level, p.view.shape, p.state?.stats);
   if (p.q?.qn !== qnShown) {
     qnShown = p.q?.qn ?? null;
     $('qText').textContent = p.q ? p.q.text : 'Wait a moment…';
@@ -370,17 +370,11 @@ function drawBoard(v, opts = {}) {
 }
 
 const SHAPE = { square: 'Square', circle: 'Circle', heart: 'Heart', star: 'Star', hexagon: 'Hexagon', triangle: 'Triangle', diamond: 'Diamond' };
-function hud(level, shape, lives, stats = {}) {
+function hud(level, shape, stats = {}) {
   $('hLv').textContent = `Lv ${level ?? 1}`;
   $('hShape').textContent = SHAPE[shape] ?? '';
-  setHearts(lives);
   $('hStars').textContent = String(stats.stars ?? 0);
   $('hRight').textContent = String(stats.right ?? 0);
-}
-function setHearts(lives) {
-  const n = Math.max(0, Math.min(3, lives ?? 3));
-  [...$('hHearts').children].forEach((h, i) => h.classList.toggle('off', i >= n));
-  $('hHearts').setAttribute('aria-label', `${n} of 3 hearts`);
 }
 
 const timeLeft = () => (game?.endsAt ? stamp(game.endsAt) - Date.now() : Infinity);
@@ -474,7 +468,7 @@ async function play(from, p, before) {
   const random = ev.find((x) => x.t === 'random');
   const fresh = ev.some((x) => x.t === 'newMaze');
   const escaped = ev.find((x) => x.t === 'escaped');
-  const lost = ev.find((x) => x.t === 'lifeLost');
+  const dead = ev.some((x) => x.t === 'deadend');
   dir = null;
   for (const b of $('pad').querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
   $('bGo').disabled = true;
@@ -496,30 +490,23 @@ async function play(from, p, before) {
     hideToastSoon(random ? 0 : 200);
     await walkAlong(path, CELL_MS, (i) => { known.add(path[i]); $('mzBoard').innerHTML = mazeParts(part(base, known), { id: 'play' }).board });
   }
-  if (lost) {
+  if (dead) { // nothing is lost: back to the last turn (teacher's choice, 2027-01-01)
     $('board').classList.remove('hit');
     void $('board').offsetWidth;
     $('board').classList.add('hit');
-    setHearts(lost.lives);
-    $('hHearts').classList.add('lose');
-    toast('Dead end! You lost a heart.', 'no');
-    await sleep(1200);
-    $('hHearts').classList.remove('lose');
-    if (!fresh) {
-      hideToastSoon(0);
-      await walkAlong([...path].reverse(), BACK_MS);
-    }
+    toast('Dead end! Back to the last turn.', 'no');
+    await sleep(1100);
+    hideToastSoon(0);
+    await walkAlong([...path].reverse(), BACK_MS);
   }
   hideToastSoon(0);
   if (escaped) {
     const lv = escaped.level;
-    hud(lv, from.shape, from.lives, { ...p.state?.stats });
+    hud(lv, from.shape, { ...p.state?.stats });
     // The first Level 5 escape of this game, and the record had no badge for this topic before it.
     const badge = lv >= 5 && !before?.state?.stats?.best?.[5] && !p.hadBadge;
     await popCard(escaped.stars, badge ? 'Topic badge earned!' : lv >= 5 ? 'Level 5 cleared again!' : 'You escaped!',
       lv >= 5 ? 'Keep going: another Level 5 maze!' : `Level ${lv} done. Next: Level ${Math.min(lv + 1, 5)}.`, badge);
-  } else if (fresh) {
-    await popCard(0, 'Out of hearts', 'Here is a new maze with 3 hearts. You can do it!');
   }
 }
 
@@ -584,14 +571,14 @@ function shake(node) {
   node.classList.add('shake');
 }
 
-// A card over the maze (escaped, badge, out of hearts). Closes on tap or after a few seconds.
+// A card over the maze (escaped, badge). Closes on tap or after a few seconds.
 function popCard(stars, title, msg, badge = false) {
   $('popStars').innerHTML = badge
     ? '<span class="medal"><svg><use href="#i-star"/></svg></span>'
-    : stars ? [1, 2, 3].map((i) => `<svg class="${i <= stars ? 'on' : ''}" style="--i:${i}"><use href="#i-star"/></svg>`).join('') : '<svg class="heartbig"><use href="#i-heart"/></svg>';
+    : [1, 2, 3].map((i) => `<svg class="${i <= stars ? 'on' : ''}" style="--i:${i}"><use href="#i-star"/></svg>`).join('');
   $('popTitle').textContent = title;
   $('popMsg').textContent = msg;
-  $('popCard').className = `popcard${badge ? ' badge' : ''}${stars || badge ? '' : ' sad'}`;
+  $('popCard').className = `popcard${badge ? ' badge' : ''}`;
   $('pop').hidden = false;
   $('bPop').focus({ preventScroll: true });
   return new Promise((done) => {

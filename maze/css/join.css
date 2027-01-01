@@ -51,11 +51,6 @@ body[data-screen=play] .top{display:none}
 .hud p{display:flex;align-items:center;gap:5px;white-space:nowrap}
 .lv{font-family:Fredoka,Lexend,system-ui,sans-serif;font-weight:600;font-size:19px;gap:8px!important}
 .lv b{background:var(--blue);color:#fff;border-radius:12px;padding:1px 10px;font-weight:600}
-.hearts{gap:2px!important}
-.hearts svg{width:24px;height:22px;fill:var(--neg);transition:fill .3s}
-.hearts svg.off{fill:var(--line)}
-.hearts.lose svg.off{animation:lose .8s ease-out}
-@keyframes lose{0%{transform:scale(1.6);fill:var(--neg)}55%{transform:scale(.8)}100%{transform:scale(1)}}
 .stat{font-weight:700;font-size:19px;font-variant-numeric:tabular-nums}
 .stat svg{width:22px;height:22px}
 .stars svg{fill:var(--gold);stroke:color-mix(in srgb,var(--gold) 60%,#000);stroke-width:1}
@@ -69,8 +64,10 @@ body[data-screen=play] .top{display:none}
 .board>.mz{width:100%;height:100%;display:block;overflow:visible}
 .board.hit::after{content:"";position:absolute;inset:0;border-radius:24px;background:var(--neg);opacity:0;animation:hit .8s ease-out;pointer-events:none}
 @keyframes hit{0%{opacity:.28}100%{opacity:0}}
-.toast{position:absolute;top:4px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 16px);white-space:nowrap;z-index:2;
+/* Over the top of the question card, never over the maze (the flag or the explorer). */
+.toast{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 16px);white-space:nowrap;z-index:2;
   background:var(--card);border:2px solid currentColor;border-radius:999px;padding:6px 20px;box-shadow:var(--wc);font:600 clamp(19px,3vw,26px)/1.2 Fredoka,Lexend,system-ui,sans-serif;animation:drop .25s ease-out}
+.ask:has(.toast:not([hidden])) .qhead{visibility:hidden}
 .toast.ok{color:var(--good)}.toast.no{color:var(--neg)}
 .toast svg{width:1.1em;height:1.1em;fill:currentColor;flex:none}
 @keyframes drop{from{transform:translate(-50%,-10px);opacity:0}}
@@ -96,7 +93,7 @@ body[data-screen=play] .top{display:none}
 .mz .tok .pick{animation:nudge 1s ease-in-out infinite}
 @keyframes nudge{50%{opacity:.4}}
 
-.ask{grid-area:ask;display:flex;flex-direction:column;gap:6px;background:var(--card);border:1.5px solid var(--line);border-radius:24px;box-shadow:var(--wc);padding:12px 14px 4px}
+.ask{grid-area:ask;position:relative;display:flex;flex-direction:column;gap:6px;background:var(--card);border:1.5px solid var(--line);border-radius:24px;box-shadow:var(--wc);padding:12px 14px 4px}
 .qhead{font-size:15px;font-weight:600;color:var(--blue-ink)}
 .qtext{font-size:20px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
 .ask .fig{margin:6px auto 0;max-height:14vh;max-width:100%;overflow:hidden}
@@ -119,7 +116,7 @@ body[data-screen=play] .top{display:none}
 .ask .fb{font-size:16px;min-height:1.4em;line-height:1.4}
 
 @media (max-width:440px){.right .lbl{display:none}.hud{gap:6px 8px;padding:5px 10px 5px 5px}.lv{font-size:17px;gap:6px!important}.lv b{padding:1px 8px}
-  .hearts svg{width:19px;height:18px}.stat{font-size:17px}.stat svg{width:18px;height:18px}.tclock{font-size:18px}}
+  .stat{font-size:17px}.stat svg{width:18px;height:18px}.tclock{font-size:18px}}
 /* The keyboard is up and little is left (see fitKeyboard in join.js): a smaller picture, no hint line. */
 body.tight .qhead{display:none}
 body.tight .ask .fig,body.tight .ask .fig svg{max-height:90px}
@@ -127,7 +124,7 @@ body.tight .ask .fig,body.tight .ask .fig svg{max-height:90px}
 @media (min-width:700px) and (min-height:900px){
   .play{gap:14px;padding-top:max(16px,env(safe-area-inset-top))}
   .hud{padding:8px 18px 8px 8px}.lv{font-size:22px}.stat{font-size:22px}.tclock{font-size:24px}
-  .hearts svg{width:30px;height:27px}.stat svg{width:27px;height:27px}
+  .stat svg{width:27px;height:27px}
   .ask{padding:16px 20px 6px}.qhead{font-size:17px}.qtext{font-size:28px}
   .q{display:flex;align-items:center;gap:20px}.q .qtext{flex:1}
   .ask .fig{margin:0;flex:none;max-width:42%;max-height:17vh}.ask .fig svg{max-height:17vh}
@@ -161,7 +158,6 @@ body.tight .ask .fig,body.tight .ask .fig svg{max-height:90px}
 .popstars svg:nth-child(2){width:84px;height:84px}
 .popstars svg.on{fill:var(--gold);stroke:color-mix(in srgb,var(--gold) 55%,#000);stroke-width:.8;animation:star .5s calc(var(--i) * .18s) cubic-bezier(.2,1.6,.4,1) both}
 @keyframes star{from{transform:scale(0) rotate(-40deg)}}
-.popstars .heartbig{width:76px;height:76px;fill:var(--neg)}
 .medal{display:grid;place-items:center;width:104px;height:104px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe58a,var(--gold) 60%,#c98f00);box-shadow:0 6px 0 #a87700,0 0 0 6px color-mix(in srgb,var(--gold) 30%,transparent);animation:star .6s cubic-bezier(.2,1.6,.4,1) both}
 .medal svg{width:60px;height:60px;fill:#fff8dc;stroke:#a87700;stroke-width:.8}
 .popcard h2{font-size:clamp(30px,6vw,40px);margin:4px 0 6px}

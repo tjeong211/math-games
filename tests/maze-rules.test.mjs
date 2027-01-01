@@ -122,7 +122,7 @@ test('student cannot set ok or state; only the host updates or deletes players',
   await assertFails(deleteDoc(doc(student('S2'), 'mazes/ABCD/players/S2')));
   await assertFails(updateDoc(doc(teacher('T2'), 'mazes/ABCD/players/S2'), { ok: true }));
   const h = teacher(T);
-  await assertSucceeds(updateDoc(doc(h, 'mazes/ABCD/players/S2'), { ok: true, nick: 'Otter', state: { lives: 3 }, q: { qn: 0, text: '1+1', pic: null } }));
+  await assertSucceeds(updateDoc(doc(h, 'mazes/ABCD/players/S2'), { ok: true, nick: 'Otter', state: { level: 1 }, q: { qn: 0, text: '1+1', pic: null } }));
   await assertSucceeds(getDoc(doc(h, 'mazes/ABCD/players/S2')));
   await assertSucceeds(getDocs(collection(h, 'mazes/ABCD/players')));
   await assertSucceeds(deleteDoc(doc(h, 'mazes/ABCD/players/S2')));

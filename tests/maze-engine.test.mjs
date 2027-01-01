@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  makeMaze, newPlayer, step, view, mazeOf, openDirs, cellKind, neighbor, hasSeen, targetFor, SHAPES, BIT, LIVES, MAX_LEVEL,
+  makeMaze, newPlayer, step, view, mazeOf, openDirs, cellKind, neighbor, hasSeen, targetFor, starsFor, SHAPES, BIT, MAX_LEVEL,
 } from '../maze/js/engine.js';
 
 const LEVELS = [1, 2, 3, 4, 5];
@@ -203,33 +203,26 @@ test('a wrong answer moves randomly, never back or the tapped way if it can, and
   assert.ok(avoided > 300);
 });
 
-test('a dead end costs a life and returns to the intersection; the path stays seen', () => {
+test('a dead end costs nothing and returns to the intersection; the path stays seen', () => {
   const { s, dir } = findStart('deadend');
   const before = JSON.stringify(s);
   const { state, events } = step(s, { dir, right: true });
   assert.equal(JSON.stringify(s), before, 'input not changed');
-  assert.deepEqual(events.map((e) => e.t), ['walk', 'deadend', 'lifeLost', 'back']);
-  assert.equal(events[3].to, s.cell);
+  assert.deepEqual(events.map((e) => e.t), ['walk', 'deadend', 'back']);
+  assert.equal(events[2].to, s.cell);
   assert.equal(state.cell, s.cell);
   assert.equal(state.from, s.from);
-  assert.equal(state.lives, LIVES - 1);
-  assert.equal(state.stats.lost, 1);
+  assert.equal(state.ms, s.ms);
+  assert.equal(state.wrong, 0);
+  assert.deepEqual({ ...state.stats, tried: 0, right: 0 }, { ...s.stats, tried: 0, right: 0 });
+  assert.ok(!('lives' in state));
   for (const c of events[0].path) assert.ok(hasSeen(state.seen, c));
-});
-
-test('out of lives gives a new maze of the same level with full lives', () => {
-  let { s, dir } = findStart('deadend');
-  const { ms, shape } = s;
-  let events;
-  for (let i = 0; i < LIVES; i++) ({ state: s, events } = step(s, { dir, right: true }));
-  assert.deepEqual(events.at(-1), { t: 'newMaze', reason: 'outOfLives' });
-  assert.equal(s.level, 1);
-  assert.equal(s.lives, LIVES);
-  assert.notEqual(s.ms, ms);
-  assert.notEqual(s.shape, shape);
-  assert.equal(s.cell, mazeOf(s).start);
-  assert.equal(s.stats.lost, LIVES);
-  assert.deepEqual(Object.keys(view(s).cells), [String(s.cell)]);
+  // again and again: still the same maze, still nothing lost
+  let t = state;
+  for (let i = 0; i < 5; i++) ({ state: t } = step(t, { dir, right: true }));
+  assert.equal(t.ms, s.ms);
+  assert.equal(t.cell, s.cell);
+  assert.equal(escape(t).events.at(-2).stars, 3);
 });
 
 test('a new player can start at a later level', () => {
@@ -237,18 +230,47 @@ test('a new player can start at a later level', () => {
   assert.equal(mazeOf(newPlayer(7, 3)).level, 3);
   assert.equal(newPlayer(7).level, 1);
   assert.equal(newPlayer(7, 9).level, MAX_LEVEL);
-  assert.equal(newPlayer(7).v, 2);
+  assert.equal(newPlayer(7).v, 3);
+  assert.equal(newPlayer(7).wrong, 0);
 });
 
-test('stars are the lives left on escape; totals and the best per level are kept', () => {
-  for (let lost = 0; lost < LIVES; lost++) {
-    let { s, dir } = findStart('deadend');
-    for (let i = 0; i < lost; i++) ({ state: s } = step(s, { dir, right: true }));
-    const r = escape(s);
-    assert.deepEqual(r.events.slice(-2), [{ t: 'escaped', level: 1, stars: 3 - lost }, { t: 'newMaze', reason: 'escaped' }]);
-    assert.equal(r.s.stats.stars, 3 - lost);
-    assert.deepEqual(r.s.stats.best, { 1: 3 - lost });
+test('stars come from the wrong answers in the maze: 0-1 -> 3, 2-3 -> 2, 4+ -> 1', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 20].map(starsFor), [3, 3, 2, 2, 1, 1, 1]);
+  for (const [wrong, stars] of [[0, 3], [1, 3], [2, 2], [3, 2], [4, 1], [7, 1]]) {
+    const r = escape({ ...newPlayer(42), wrong });
+    assert.deepEqual(r.events.slice(-2), [{ t: 'escaped', level: 1, stars }, { t: 'newMaze', reason: 'escaped' }]);
+    assert.equal(r.s.stats.stars, stars);
+    assert.deepEqual(r.s.stats.best, { 1: stars });
+    assert.equal(r.s.wrong, 0, 'a new maze starts the count again');
   }
+});
+
+test('each wrong answer adds one to the count for this maze; right answers and dead ends do not', () => {
+  let s = newPlayer(42);
+  let wrong = 0;
+  for (let i = 0; i < 30 && s.stats.escaped === 0; i++) {
+    const right = i % 3 !== 0;
+    const { state, events } = step(s, { dir: openDirs(mazeOf(s), s.cell)[0], right });
+    if (!events.some((e) => e.t === 'escaped')) {
+      wrong += right ? 0 : 1;
+      assert.equal(state.wrong, wrong);
+    }
+    s = state;
+  }
+  assert.ok(wrong >= 3);
+});
+
+test('an older saved state (v 2, with lives) keeps working and is upgraded', () => {
+  const s = newPlayer(42);
+  const { wrong, ...rest } = s;
+  const old = { ...rest, v: 2, lives: 1, stats: { ...s.stats, lost: 2 } };
+  assert.deepEqual(view(old), view(s));
+  const m = mazeOf(old);
+  const { state } = step(old, { dir: route(m, old.cell, m.exit).way[0], right: false });
+  assert.equal(state.v, 3);
+  assert.equal(state.wrong, 1);
+  assert.ok(!('lives' in state) && !('lost' in state.stats));
+  assert.deepEqual(state, step(s, { dir: route(m, s.cell, m.exit).way[0], right: false }).state);
 });
 
 test('escaping raises the level up to 5, which repeats; stats count; state stays small', () => {
@@ -260,7 +282,7 @@ test('escaping raises the level up to 5, which repeats; stats count; state stays
     s = r.s;
     assert.deepEqual(r.events.slice(-2), [{ t: 'escaped', level, stars: 3 }, { t: 'newMaze', reason: 'escaped' }]);
     assert.equal(s.level, Math.min(level + 1, MAX_LEVEL));
-    assert.equal(s.lives, LIVES);
+    assert.equal(s.wrong, 0);
     questions += s.stats.tried - before;
     // walk the whole maze to fill "seen"
     const full = { ...s, seen: 'f'.repeat(Math.ceil(mazeOf(s).mask.length / 4)) };
@@ -268,7 +290,7 @@ test('escaping raises the level up to 5, which repeats; stats count; state stays
     assert.deepEqual(JSON.parse(JSON.stringify(s)), s);
   }
   assert.deepEqual(s.stats, {
-    tried: questions, right: questions, escaped: 6, lost: 0, stars: 18, best: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 },
+    tried: questions, right: questions, escaped: 6, stars: 18, best: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 },
   });
   const { state } = step(s, { dir: openDirs(mazeOf(s), s.cell)[0], right: false });
   assert.equal(state.stats.tried, questions + 1);
@@ -277,18 +299,7 @@ test('escaping raises the level up to 5, which repeats; stats count; state stays
 
 test('a worse escape does not lower the best stars, and the input is not changed', () => {
   let s = escape(newPlayer(42, MAX_LEVEL)).s;
-  let lost = false;
-  for (let tries = 0; !lost; tries++) {
-    assert.ok(tries < 20);
-    const m = mazeOf(s);
-    const dir = openDirs(m, s.cell).find((d) => cellKind(m, walk(m, s.cell, d)) === 'deadend');
-    if (dir) {
-      ({ state: s } = step(s, { dir, right: true }));
-      lost = true;
-    } else {
-      ({ state: s } = step(s, { dir: route(m, s.cell, m.exit).way[0], right: true }));
-    }
-  }
+  s = { ...s, wrong: 2 };
   const before = JSON.stringify(s);
   const m = mazeOf(s);
   step(s, { dir: route(m, s.cell, m.exit).way[0], right: true });

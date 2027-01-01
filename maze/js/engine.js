@@ -12,8 +12,10 @@
 //   neighbor(maze, cell, dir) -> the cell on that side (ignores walls)
 //   newPlayer(seed, level = 1) -> state: plain JSON, safe to store in one Firestore field.
 //       { v, seed, n (mazes started), level, shape, ms (maze seed), cell,
-//         from (direction that leads back, or null), lives, seen (hex bits of walked cells),
-//         steps, stats: { tried, right, escaped, lost, stars (total), best: { level: stars } } }
+//         from (direction that leads back, or null), wrong (wrong answers in this maze),
+//         seen (hex bits of walked cells), steps,
+//         stats: { tried, right, escaped, stars (total), best: { level: stars } } }
+//       v is 3. step() and view() also take an older saved state (v 2, with lives) and upgrade it.
 //   mazeOf(state) -> the player's current maze
 //   step(state, { dir, right }) -> { state, events }   (never changes the input)
 //       One answered question: dir = the direction the student tapped, right = answer was right.
@@ -21,12 +23,14 @@
 //         { t: 'random', dir }          wrong answer: the direction actually taken, never straight
 //                                       back and never the tapped way when another exists
 //         { t: 'walk', path: [cells] }  path[0] is the cell walked from
-//         { t: 'deadend' }, { t: 'lifeLost', lives }
+//         { t: 'deadend' }              nothing is lost (teacher's choice, 2027-01-01), then
 //         { t: 'back', to }             jump back to the intersection the question was asked at
-//         { t: 'escaped', level, stars }  level = the one just finished; stars 1-3 = lives left.
-//                                       The next maze is one level up (MAX_LEVEL repeats).
-//         { t: 'newMaze', reason: 'escaped' | 'outOfLives' }
-//   view(state) -> what the student screen may draw (fog): { w, h, shape, mask, level, lives,
+//         { t: 'escaped', level, stars }  level = the one just finished; stars from the wrong
+//                                       answers in that maze (starsFor). The next maze is one
+//                                       level up (MAX_LEVEL repeats).
+//         { t: 'newMaze', reason: 'escaped' }
+//   starsFor(wrong) -> 3 for 0-1 wrong answers, 2 for 2-3, 1 for 4 or more.
+//   view(state) -> what the student screen may draw (fog): { w, h, shape, mask, level,
 //       start, exit, cell, open (directions here), cells: { walked cell: opening bits } }
 //
 // A stored state only holds the maze seed, so changing the generator changes mazes in progress.
@@ -35,13 +39,15 @@ import { rng } from '../../tug/js/gen/util.js';
 export const SHAPES = ['square', 'circle', 'heart', 'star', 'hexagon', 'triangle', 'diamond'];
 export const DIRS = ['U', 'R', 'D', 'L'];
 export const BIT = { U: 1, R: 2, D: 4, L: 8 };
-export const LIVES = 3;
 export const MAX_LEVEL = 5;
 const BACK = { U: 'D', D: 'U', L: 'R', R: 'L' };
 const STEP = { U: [0, -1], R: [1, 0], D: [0, 1], L: [-1, 0] };
 
 // Intersections (3-4 openings) wanted in a maze of this level.
 export const targetFor = (level) => [10, 15, 20, 25, 30][level - 1];
+
+// Stars for one escape, from the wrong answers in that maze.
+export const starsFor = (wrong) => (wrong <= 1 ? 3 : wrong <= 3 ? 2 : 1);
 
 const mix = (a, b) => {
   let h = Math.imul((a >>> 0) ^ 0x9e3779b9, 0x85ebca6b);
@@ -243,25 +249,35 @@ function enter(state) {
   const ms = mix(state.seed, n);
   const shapes = SHAPES.filter((s) => s !== state.shape);
   const shape = shapes[Math.floor(rng(mix(ms, 1))() * shapes.length)];
-  const next = { ...state, n, ms, shape, from: null, lives: LIVES };
+  const next = { ...state, n, ms, shape, from: null, wrong: 0 };
   const { start } = mazeOf(next);
   return { ...next, cell: start, seen: see('', [start]) };
 }
 
 export function newPlayer(seed, level = 1) {
   return enter({
-    v: 2, seed: seed >>> 0, n: 0, level: Math.min(Math.max(level, 1), MAX_LEVEL), shape: null, ms: 0,
-    cell: 0, from: null, lives: LIVES, seen: '', steps: 0,
-    stats: { tried: 0, right: 0, escaped: 0, lost: 0, stars: 0, best: {} },
+    v: 3, seed: seed >>> 0, n: 0, level: Math.min(Math.max(level, 1), MAX_LEVEL), shape: null, ms: 0,
+    cell: 0, from: null, wrong: 0, seen: '', steps: 0,
+    stats: { tried: 0, right: 0, escaped: 0, stars: 0, best: {} },
   });
 }
 
+// A state saved before v 3 (a reload mid-game) had lives and stats.lost: drop them and start
+// counting wrong answers from here. The maze, place and stats stay.
+function upgrade(state) {
+  if (state.v >= 3) return state;
+  const { lives, ...rest } = state;
+  const { lost, ...stats } = state.stats;
+  return { ...rest, v: 3, wrong: 0, stats };
+}
+
 export function step(state, { dir, right }) {
+  state = upgrade(state);
   const maze = mazeOf(state);
   const here = openDirs(maze, state.cell);
   if (!here.includes(dir)) throw new RangeError(`cannot go ${dir} from cell ${state.cell}`);
   const stats = { ...state.stats, tried: state.stats.tried + 1, right: state.stats.right + (right ? 1 : 0) };
-  let next = { ...state, steps: state.steps + 1, stats };
+  let next = { ...state, steps: state.steps + 1, stats, wrong: state.wrong + (right ? 0 : 1) };
   const events = [];
 
   let go = dir;
@@ -286,22 +302,14 @@ export function step(state, { dir, right }) {
 
   const kind = cellKind(maze, cell);
   if (kind === 'exit') {
-    const stars = state.lives;
+    const stars = starsFor(next.wrong);
     stats.escaped++;
     stats.stars += stars;
     stats.best = { ...stats.best, [state.level]: Math.max(stars, stats.best[state.level] ?? 0) };
     events.push({ t: 'escaped', level: state.level, stars }, { t: 'newMaze', reason: 'escaped' });
     next = enter({ ...next, level: Math.min(state.level + 1, MAX_LEVEL) });
   } else if (kind === 'deadend') {
-    stats.lost++;
-    next.lives--;
-    events.push({ t: 'deadend' }, { t: 'lifeLost', lives: next.lives });
-    if (next.lives > 0) {
-      events.push({ t: 'back', to: state.cell }); // cell and from stay as they were
-    } else {
-      events.push({ t: 'newMaze', reason: 'outOfLives' });
-      next = enter(next);
-    }
+    events.push({ t: 'deadend' }, { t: 'back', to: state.cell }); // cell and from stay as they were
   } else {
     next.cell = cell;
     next.from = BACK[go];
@@ -310,6 +318,7 @@ export function step(state, { dir, right }) {
 }
 
 export function view(state) {
+  state = upgrade(state);
   const maze = mazeOf(state);
   const { w, h, shape, mask, start, exit } = maze;
   const cells = {};
@@ -317,7 +326,7 @@ export function view(state) {
     if (hasSeen(state.seen, c)) cells[c] = bits;
   });
   return {
-    w, h, shape, mask, start, exit, cells, level: state.level, lives: state.lives,
+    w, h, shape, mask, start, exit, cells, level: state.level,
     cell: state.cell, open: openDirs(maze, state.cell),
   };
 }

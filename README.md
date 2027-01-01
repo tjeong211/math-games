@@ -47,7 +47,7 @@ Claude will walk you through this.
 
 ## Math Maze
 
-Each student escapes their own mazes by answering a question at each turn.
+Each student escapes their own mazes by answering a question at each turn. A wrong answer sends them a random way. A dead end costs nothing: they go back to the last turn. Stars for each escaped maze: 3 for 0–1 wrong answers in that maze, 2 for 2–3, 1 for 4 or more. There are no hearts.
 
 1. **Publish the rules** (once, and again whenever `firestore.rules` changes): paste the whole file into the Firebase console (Firestore > Rules) and press **Publish**. Without this the maze pages are refused.
 2. **Add a class:** open `maze/`, sign in with Google, choose **Classes**, add a class and paste one `Name, ID` line per student (at most 50). The IDs are scrambled before saving and cannot be shown again.

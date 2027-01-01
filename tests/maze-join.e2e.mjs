@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { hashId } from '../maze/js/records.js';
-import { mazeOf, openDirs, cellKind, neighbor } from '../maze/js/engine.js';
+import { mazeOf, openDirs, cellKind, neighbor, starsFor } from '../maze/js/engine.js';
 import { chromium, OUT, until, step, serve, user, watch } from './e2e-helpers.mjs';
 
 const PORT = 8773;
@@ -135,7 +135,7 @@ try {
     const shownDirs = await page.locator('#pad button:visible').evaluateAll((bs) => bs.map((b) => b.dataset.d).sort());
     assert.deepEqual(shownDirs, [...p.view.open].sort());
     assert.match(await page.locator('#hLv').innerText(), /Lv 1/);
-    assert.equal(await page.locator('#hHearts svg:not(.off)').count(), 3);
+    assert.equal(await page.locator('#hHearts, .hearts').count(), 0, 'no hearts');
     assert.equal(await page.locator('#bGo').isDisabled(), true, 'Go waits for a way and an answer');
   }
   await fits(ipad, 'iPad portrait');
@@ -195,17 +195,23 @@ try {
   for (let i = 0; i < 30 && !lostOne; i++) {
     const maze = mazeOf(p.state);
     const dead = p.view.open.find((d) => ends(maze, p.state.cell, d).kind === 'deadend');
-    if (dead && p.state.lives > 1) {
+    if (dead) {
       await ipad.click(`#pad button[data-d="${dead}"]`);
       await ipad.fill('#ans', await answer(pandaUid));
-      const lives = p.state.lives;
+      const was = p.state;
       await ipad.click('#bGo');
       await ipad.waitForSelector('#toast.no:has-text("Dead end")');
+      assert.match(await ipad.locator('#toast').innerText(), /^Dead end! Back to the last turn\.$/);
+      // The banner sits on the question card, never over the maze (the flag or the explorer).
+      const tb = await ipad.locator('#toast').boundingBox();
+      const mb = await ipad.locator('#mz').boundingBox();
+      const ab = await ipad.locator('#ask').boundingBox();
+      assert.ok(tb.y >= mb.y + mb.height && tb.y >= ab.y && tb.y + tb.height <= ab.y + ab.height, 'banner off the maze');
       await ipad.screenshot({ path: `${OUT}maze-join-deadend.png` });
       await ipad.waitForSelector(`body[data-ev="${p.ev + 1}"]:not([data-busy])`, { timeout: 20000 });
       p = await P(pandaUid);
-      assert.equal(p.state.lives, lives - 1);
-      assert.equal(await ipad.locator('#hHearts svg:not(.off)').count(), lives - 1);
+      assert.deepEqual(p.events.map((e) => e.t), ['walk', 'deadend', 'back']);
+      assert.deepEqual([p.state.ms, p.state.cell, p.state.wrong], [was.ms, was.cell, was.wrong], 'same maze, same turn, nothing lost');
       lostOne = true;
     } else {
       // Somewhere new: not the way back, and not the exit yet.
@@ -216,7 +222,7 @@ try {
   }
   assert.ok(lostOne, 'found a dead end');
   assert.equal(await ipad.locator('#hRight').innerText(), String(p.state.stats.right));
-  step('iPad: right answers move the tapped way; a dead end costs a heart');
+  step('iPad: right answers move the tapped way; a dead end just goes back');
 
   // 5. Reload mid-game: straight back into the same maze (same anonymous sign-in), no name or ID again.
   const shapeBefore = await ipad.locator('#hShape').innerText();
@@ -224,7 +230,6 @@ try {
   await ipad.waitForSelector('#play:not([hidden])');
   await ipad.waitForSelector(`body[data-ev="${p.ev}"]`);
   assert.equal(await ipad.locator('#hShape').innerText(), shapeBefore);
-  assert.equal(await ipad.locator('#hHearts svg:not(.off)').count(), p.state.lives);
   assert.equal(await ipad.locator('#qText').innerText(), p.q.text);
   assert.equal(await uidOf(ipad), pandaUid);
   assert.match(await ipad.locator('#hClock').innerText(), /^\d+:\d\d$/);
@@ -255,7 +260,7 @@ try {
   await ipad.click(`#pad button[data-d="${p.view.open[0]}"]`); // unpick
   await ipad.fill('#ans', '');
 
-  // 6. Escape: right answers along the way out. 2 stars (one heart lost), then Lv 2.
+  // 6. Escape: right answers along the way out. One wrong answer in this maze: 3 stars, then Lv 2.
   for (let i = 0; i < 40; i++) {
     const d = towardExit(p.state);
     const last = ends(mazeOf(p.state), p.state.cell, d).kind === 'exit';
@@ -263,7 +268,8 @@ try {
       const before = await move(ipad, pandaUid, d, true, { keepPop: true });
       await ipad.waitForSelector('#pop:not([hidden])', { timeout: 20000 });
       assert.match(await ipad.locator('#popTitle').innerText(), /You escaped!/);
-      assert.equal(await ipad.locator('#popStars svg.on').count(), p.state.lives);
+      assert.equal(p.state.wrong, 1);
+      assert.equal(await ipad.locator('#popStars svg.on').count(), starsFor(p.state.wrong));
       await ipad.waitForTimeout(900);
       await shots(ipad, 'maze-join-escaped');
       if (await ipad.locator('#pop').isVisible()) await ipad.click('#bPop');
@@ -277,7 +283,8 @@ try {
   assert.equal(p.state.stats.escaped, 1);
   assert.match(await ipad.locator('#hLv').innerText(), /Lv 2/);
   assert.equal(await ipad.locator('#hStars').innerText(), String(p.state.stats.stars));
-  assert.equal(await ipad.locator('#hHearts svg:not(.off)').count(), 3);
+  assert.equal(p.state.stats.stars, 3);
+  assert.equal(p.state.wrong, 0);
   step('iPad: escaped with stars, next maze is Lv 2');
 
   // 7. Phone: right and wrong answers, screenshots.

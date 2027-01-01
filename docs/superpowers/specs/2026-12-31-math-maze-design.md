@@ -9,10 +9,10 @@ Solo practice that lasts a whole period (35–40 min), with many problems per st
 - Solo play; each student gets their own mazes. Fog: only walked cells are drawn; the shape outline and the exit are always visible.
 - Maze shapes: square, circle, heart, star, hexagon, triangle, diamond (grid with a shape mask; engine on branch `claude/maze-engine`).
 - Intersection: tap a direction, type the answer, Go (one step). Right → go the tapped way. Wrong → a random open way, never straight back and never the tapped way when another exists.
-- Dead end → lose 1 of 3 lives, jump back to the last intersection. Out of lives → new maze, same level, full lives.
+- Dead end → nothing is lost: a short "Dead end! Back to the last turn." and the student jumps back to the last intersection. There are no lives or hearts. (Changed by the teacher on 2027-01-01; before, a dead end cost 1 of 3 lives and running out gave a new maze.)
 - Levels 1–5 per topic, about 10 / 15 / 20 / 25 / 30 intersections. Escaping moves up a level.
 - Difficulty mix (Beginner / Intermediate / Expert question types of the topic): Lv1 70/30/0, Lv2 45/45/10, Lv3 25/50/25, Lv4 10/45/45, Lv5 5/30/65. Questions come from the Tug generators (`tug/js/gen/`), filtered by the topic's categories.
-- Stars per escaped maze: 3 = no life lost, 2 = one lost, 1 = two lost.
+- Stars per escaped maze, from the wrong answers in that maze: 0–1 wrong → 3 stars, 2–3 wrong → 2 stars, 4 or more → 1 star. The count starts again with each new maze. (Changed by the teacher on 2027-01-01; before, stars were the lives left.)
 - Topic badge (extra credit) when a student escapes Lv5 of a topic.
 - Progress carries over: next game on the same topic starts at the student's highest unlocked level.
 - Look 1 "raised walls" (draft artifact), monthly Class Hub colours.

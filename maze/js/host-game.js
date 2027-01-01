@@ -461,9 +461,6 @@ export function initGame({ db, auth, show, emu }) {
     $('bStart').disabled = !inGame.size;
   }
 
-  const hearts = (n) => el('span', { className: 'hearts', title: `${n} lives`, ariaLabel: `${n} of 3 lives` },
-    ...[0, 1, 2].map((i) => el('i', { className: i < n ? 'on' : '' })));
-
   function renderBoard() {
     const ps = playing();
     const sum = (k) => ps.reduce((s, p) => s + p.state.stats[k], 0);
@@ -482,7 +479,7 @@ export function initGame({ db, auth, show, emu }) {
         drawMaze(tile.querySelector('canvas'), p.view);
         tile.querySelector('.who').replaceChildren(
           el('b', { className: 'nm' }, p.name),
-          el('div', { className: 'facts' }, el('span', { className: 'lv' }, `Lv ${p.state.level}`), hearts(p.state.lives),
+          el('div', { className: 'facts' }, el('span', { className: 'lv' }, `Lv ${p.state.level}`),
             el('span', { className: 'st' }, `★ ${p.state.stats.stars}`)));
       }
       tile.classList.toggle('cheer', Date.now() - (cheer.get(p.uid) ?? 0) < 4000);

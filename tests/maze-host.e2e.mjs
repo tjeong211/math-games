@@ -480,7 +480,7 @@ async function playGame(page, t, shot) {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.screenshot({ path: `${OUT}maze-board-1920.png` });
   await page.setViewportSize({ width: 1280, height: 800 });
-  step('board: tiles by name with level, lives and stars');
+  step('board: tiles by name with level and stars, no hearts');
 
   // End game (two taps): records saved once, everything deleted.
   assert.equal(await authLeft(), 0);
